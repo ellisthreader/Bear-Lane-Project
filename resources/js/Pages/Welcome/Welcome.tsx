@@ -16,7 +16,7 @@ import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion
 import DeferredRender from "@/Components/Performance/DeferredRender";
 
 import HeroSection from "./HeroSection";
-import RailSectionHeader from "./RailSectionHeader";
+import RailSectionHeader, { RailNav } from "./RailSectionHeader";
 const IdeaToIconicSection = lazy(() => import("./IdeaToIconicSection"));
 const CategorySection = lazy(() => import("./CategorySection"));
 const StackedScrollCards = lazy(() => import("./StackedScrollCards"));
@@ -598,7 +598,7 @@ export default function Welcome() {
       </DeferredRender>
     ),
     featured: (
-        <section id="featured-products" className="py-16">
+        <section id="featured-products" className="pb-12 pt-16 md:pb-14 md:pt-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <RailSectionHeader
               idPrefix="featured"
@@ -607,16 +607,10 @@ export default function Welcome() {
               description=""
               editHref={isAdminUser ? "/admin/other/homepage?tab=featured" : undefined}
               editLabel="Edit featured"
-              onPrev={() => scrollProductRail("prev")}
-              onNext={() => scrollProductRail("next")}
-              canPrev={canScrollPrev}
-              canNext={canScrollNext}
-              prevLabel="Previous featured products"
-              nextLabel="Next featured products"
             />
           </div>
 
-          <div className="mt-8 w-full px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto mt-10 max-w-7xl px-4 sm:px-6 lg:px-8">
             {spotlightProducts.length > 0 ? (
               <>
                 <div
@@ -647,16 +641,16 @@ export default function Welcome() {
                   }}
                   onWheel={(event) => handleRailWheel(event, productRailRef.current)}
                   onDragStart={(event) => event.preventDefault()}
-                  className="flex w-full cursor-grab select-none snap-x snap-mandatory gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden touch-pan-x active:cursor-grabbing"
+                  className="-mx-4 flex cursor-grab select-none snap-x snap-mandatory gap-4 overflow-x-auto px-[10vw] pb-3 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden touch-pan-x active:cursor-grabbing sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:gap-5 lg:px-0 [&>*:first-child]:ml-auto [&>*:last-child]:mr-auto"
                 >
                   {spotlightProducts.map((product) => (
                     <motion.div
                       key={product.id}
                       data-product-card
-                      className="min-w-[76%] snap-start sm:min-w-[48%] md:min-w-[32%] lg:w-[265px] lg:min-w-[265px]"
+                      className="w-[80vw] min-w-[80vw] shrink-0 snap-center sm:w-auto sm:min-w-[48%] sm:snap-start md:min-w-[32%] lg:w-[265px] lg:min-w-[265px]"
                       initial={{ opacity: 0, y: 20 }}
                       whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true, amount: 0.2 }}
+                      viewport={{ once: true, amount: 0.05 }}
                       transition={{ duration: 0.35 }}
                     >
                       <Suspense
@@ -669,21 +663,18 @@ export default function Welcome() {
                     </motion.div>
                   ))}
                 </div>
-                <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5">
-                  {spotlightProducts.map((product, index) => (
-                    <button
-                      key={`spotlight-dot-${product.id}`}
-                      type="button"
-                      onClick={() => jumpToProduct(index)}
-                      className={`h-1.5 rounded-full transition-all ${
-                        index === activeProductIndex
-                          ? "w-6 bg-[#1F1A13]"
-                          : "w-1.5 bg-[#DCD5C7] hover:bg-[#BDB5A4]"
-                      }`}
-                      aria-label={`Jump to featured product ${index + 1}`}
-                    />
-                  ))}
-                </div>
+                <RailNav
+                  count={spotlightProducts.length}
+                  activeIndex={activeProductIndex}
+                  onJump={jumpToProduct}
+                  onPrev={() => scrollProductRail("prev")}
+                  onNext={() => scrollProductRail("next")}
+                  canPrev={canScrollPrev}
+                  canNext={canScrollNext}
+                  prevLabel="Previous featured products"
+                  nextLabel="Next featured products"
+                  dotLabel={(index) => `Jump to featured product ${index + 1}`}
+                />
               </>
             ) : (
               <div className="rounded-2xl border border-dashed border-[#E8E2D6] bg-[#FBFAF7] px-4 py-8 text-center text-sm text-[#8A8172]">
@@ -694,7 +685,7 @@ export default function Welcome() {
         </section>
     ),
     premade: (
-        <section className="pb-12">
+        <section className="pb-16 pt-10 md:pb-20 md:pt-12">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <RailSectionHeader
               idPrefix="premade"
@@ -703,15 +694,9 @@ export default function Welcome() {
               description="Professionally crafted design templates from our studio team, ready to customise in minutes."
               editHref={isAdminUser ? "/admin/other/homepage?tab=premade" : undefined}
               editLabel="Edit pre-made"
-              onPrev={() => scrollPreMadeRail("prev")}
-              onNext={() => scrollPreMadeRail("next")}
-              canPrev={canScrollPreMadePrev}
-              canNext={canScrollPreMadeNext}
-              prevLabel="Previous pre-made designs"
-              nextLabel="Next pre-made designs"
             />
           </div>
-          <div className="mt-8 w-full px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto mt-10 max-w-7xl px-4 sm:px-6 lg:px-8">
             {preMadeProducts.length > 0 ? (
               <>
                 <div
@@ -742,13 +727,13 @@ export default function Welcome() {
                   }}
                   onWheel={(event) => handleRailWheel(event, preMadeRailRef.current)}
                   onDragStart={(event) => event.preventDefault()}
-                  className="flex w-full cursor-grab select-none snap-x snap-mandatory gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden touch-pan-x active:cursor-grabbing"
+                  className="-mx-4 flex cursor-grab select-none snap-x snap-mandatory gap-4 overflow-x-auto px-[10vw] pb-3 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden touch-pan-x active:cursor-grabbing sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:gap-5 lg:px-0 [&>*:first-child]:ml-auto [&>*:last-child]:mr-auto"
                 >
                   {preMadeProducts.map((product, index) => (
                     <div
                       key={`premade-${product.id}-${index}`}
                       data-premade-card
-                      className="min-w-[76%] snap-start sm:min-w-[48%] md:min-w-[32%] lg:w-[265px] lg:min-w-[265px]"
+                      className="w-[80vw] min-w-[80vw] shrink-0 snap-center sm:w-auto sm:min-w-[48%] sm:snap-start md:min-w-[32%] lg:w-[265px] lg:min-w-[265px]"
                     >
                       <Suspense
                         fallback={
@@ -760,21 +745,18 @@ export default function Welcome() {
                     </div>
                   ))}
                 </div>
-                <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5">
-                  {preMadeProducts.map((product, index) => (
-                    <button
-                      key={`premade-dot-${product.id}-${index}`}
-                      type="button"
-                      onClick={() => jumpToPreMade(index)}
-                      className={`h-1.5 rounded-full transition-all ${
-                        index === activePreMadeIndex
-                          ? "w-6 bg-[#1F1A13]"
-                          : "w-1.5 bg-[#DCD5C7] hover:bg-[#BDB5A4]"
-                      }`}
-                      aria-label={`Jump to pre-made design ${index + 1}`}
-                    />
-                  ))}
-                </div>
+                <RailNav
+                  count={preMadeProducts.length}
+                  activeIndex={activePreMadeIndex}
+                  onJump={jumpToPreMade}
+                  onPrev={() => scrollPreMadeRail("prev")}
+                  onNext={() => scrollPreMadeRail("next")}
+                  canPrev={canScrollPreMadePrev}
+                  canNext={canScrollPreMadeNext}
+                  prevLabel="Previous pre-made designs"
+                  nextLabel="Next pre-made designs"
+                  dotLabel={(index) => `Jump to pre-made design ${index + 1}`}
+                />
               </>
             ) : (
               <div className="rounded-2xl border border-dashed border-[#E8E2D6] bg-[#FBFAF7] px-4 py-8 text-center text-sm text-[#8A8172]">
