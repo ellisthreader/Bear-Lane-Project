@@ -26,12 +26,15 @@ interface ProductCardProps {
   };
   compact?: boolean;
   showPremadeQuoteInside?: boolean;
+  /** Load the main photo straight away (homepage rails) instead of when scrolled near. */
+  eager?: boolean;
 }
 
 export default function ProductCard({
   product,
   compact = false,
   showPremadeQuoteInside = true,
+  eager = false,
 }: ProductCardProps) {
   const [hovered, setHovered] = useState(false);
   const { toggleWishlistItem, isInWishlist } = useWishlist();
@@ -99,7 +102,7 @@ export default function ProductCard({
             key="frontImage"
             src={firstImage}
             alt={product.name}
-            loading="lazy"
+            loading={eager ? "eager" : "lazy"}
             decoding="async"
             draggable={false}
             className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${

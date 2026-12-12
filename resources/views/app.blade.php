@@ -87,34 +87,53 @@
                 splash.classList.add('bl-splash--out');
                 root.classList.remove('bl-loading');
                 setTimeout(function () { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 500);
+                // Start prefetching other pages (AppServiceProvider) once this page has settled.
+                setTimeout(function () { window.dispatchEvent(new Event('bl:prefetch')); }, 2500);
             }
             if (window.parent !== window) { hide(); return; }
 
-            // Never hold a visitor here longer than this, whatever fails to load.
-            setTimeout(hide, 7000);
+            // Never hold a visitor here more than 8s after they opened the page, whatever
+            // fails to load (performance.now() counts from the start of navigation).
+            var elapsed = window.performance && performance.now ? performance.now() : 0;
+            setTimeout(hide, Math.max(0, 8000 - elapsed));
+
+            var app = document.getElementById('app');
 
             function whenAppMounted(cb) {
-                var app = document.getElementById('app');
-                if (!app) return cb();
-                if (app.children.length) return cb();
+                if (!app || app.children.length) return cb();
                 var mo = new MutationObserver(function () {
                     if (app.children.length) { mo.disconnect(); cb(); }
                 });
                 mo.observe(app, { childList: true });
             }
 
-            // Wait for the images a visitor sees first (above the fold), plus web fonts.
-            function whenFirstScreenReady(cb) {
+            // Below-the-fold sections render right after first paint (see DeferredRender);
+            // wait until none of them is still showing a loading placeholder.
+            function whenSectionsRendered(cb) {
+                var started = Date.now();
+                (function check() {
+                    var pending = app && app.querySelector('[data-deferred-pending], [data-section-loading]');
+                    if (!pending || Date.now() - started > 4000) return cb();
+                    setTimeout(check, 80);
+                })();
+            }
+
+            // Then wait for every image meant to load now (eager ones, and lazy ones on screen), plus web fonts.
+            function whenImagesReady(cb) {
                 var pending = 0, finished = false;
                 function finish() { if (!finished) { finished = true; cb(); } }
                 function settle() { pending -= 1; if (pending <= 0) finish(); }
-                var fold = window.innerHeight || document.documentElement.clientHeight;
-                var imgs = document.querySelectorAll('#app img');
+                var fold = window.innerHeight || 800;
+                var imgs = app ? app.querySelectorAll('img') : [];
                 for (var i = 0; i < imgs.length; i++) {
                     var img = imgs[i];
-                    if (img.complete) continue;
-                    var r = img.getBoundingClientRect();
-                    if (r.bottom <= 0 || r.top >= fold || (r.width === 0 && r.height === 0)) continue;
+                    if (img.complete || !img.getAttribute('src')) continue;
+                    // Lazy images only count when they are actually shown on the first screen;
+                    // hidden ones (e.g. a mobile-only copy) never load, so waiting would stall.
+                    if (img.getAttribute('loading') === 'lazy') {
+                        var r = img.getBoundingClientRect();
+                        if (r.width === 0 || r.height === 0 || r.top >= fold || r.bottom <= 0) continue;
+                    }
                     pending += 1;
                     img.addEventListener('load', settle, { once: true });
                     img.addEventListener('error', settle, { once: true });
@@ -127,9 +146,11 @@
             }
 
             whenAppMounted(function () {
-                // Let React paint (and lazy sections request their images) before checking.
                 requestAnimationFrame(function () {
-                    setTimeout(function () { whenFirstScreenReady(hide); }, 120);
+                    whenSectionsRendered(function () {
+                        // One more frame so freshly rendered sections have requested their images.
+                        requestAnimationFrame(function () { whenImagesReady(hide); });
+                    });
                 });
             });
         })();

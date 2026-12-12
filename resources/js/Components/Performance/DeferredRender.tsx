@@ -34,13 +34,33 @@ export default function DeferredRender({
       },
       { root: null, rootMargin, threshold }
     );
-
     observer.observe(element);
-    return () => observer.disconnect();
+
+    // Don't wait for a scroll: once the first screen has painted, render the rest in
+    // the background so visitors never scroll onto an empty placeholder.
+    const reveal = () => setVisible(true);
+    const idle = (window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    });
+    let idleId: number | null = null;
+    const timer = window.setTimeout(() => {
+      if (idle.requestIdleCallback) {
+        idleId = idle.requestIdleCallback(reveal, { timeout: 800 });
+      } else {
+        reveal();
+      }
+    }, 150);
+
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      if (idleId !== null) idle.cancelIdleCallback?.(idleId);
+    };
   }, [rootMargin, threshold, visible]);
 
   return (
-    <div ref={containerRef} className={className}>
+    <div ref={containerRef} className={className} data-deferred-pending={visible ? undefined : ""}>
       {visible ? children : fallback}
     </div>
   );

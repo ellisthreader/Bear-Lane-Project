@@ -17,10 +17,20 @@ import DeferredRender from "@/Components/Performance/DeferredRender";
 
 import HeroSection from "./HeroSection";
 import RailSectionHeader, { RailNav } from "./RailSectionHeader";
-const IdeaToIconicSection = lazy(() => import("./IdeaToIconicSection"));
-const CategorySection = lazy(() => import("./CategorySection"));
-const StackedScrollCards = lazy(() => import("./StackedScrollCards"));
-const ProductCard = lazy(() => import("../Product/ProductCard"));
+const loadIdeaToIconicSection = () => import("./IdeaToIconicSection");
+const loadCategorySection = () => import("./CategorySection");
+const loadStackedScrollCards = () => import("./StackedScrollCards");
+const loadProductCard = () => import("../Product/ProductCard");
+const IdeaToIconicSection = lazy(loadIdeaToIconicSection);
+const CategorySection = lazy(loadCategorySection);
+const StackedScrollCards = lazy(loadStackedScrollCards);
+
+// Start downloading the below-the-fold section code as soon as this page module runs,
+// in parallel with the hero, instead of waiting for each section to scroll into view.
+if (typeof window !== "undefined") {
+  void Promise.all([loadCategorySection(), loadIdeaToIconicSection(), loadStackedScrollCards(), loadProductCard()]).catch(() => {});
+}
+const ProductCard = lazy(loadProductCard);
 import {
   CheckCircle2,
   ShieldCheck,
@@ -240,7 +250,7 @@ function TrustCard({ id, item }: { id: string; item: TrustItem }) {
 
 const sectionFallback = (
   <div className="w-full bg-white px-4 py-16">
-    <div className="mx-auto h-40 max-w-7xl animate-pulse rounded-2xl bg-[#F5EFE2]" />
+    <div data-section-loading className="mx-auto h-40 max-w-7xl animate-pulse rounded-2xl bg-[#F5EFE2]" />
   </div>
 );
 
@@ -655,10 +665,10 @@ export default function Welcome() {
                     >
                       <Suspense
                         fallback={
-                          <div className="h-64 animate-pulse rounded-2xl border border-[#EDE8DE] bg-[#F4F2ED] md:h-72" />
+                          <div data-section-loading className="h-64 animate-pulse rounded-2xl border border-[#EDE8DE] bg-[#F4F2ED] md:h-72" />
                         }
                       >
-                        <ProductCard product={product} compact showPremadeQuoteInside={false} />
+                        <ProductCard product={product} compact showPremadeQuoteInside={false} eager />
                       </Suspense>
                     </motion.div>
                   ))}
@@ -737,10 +747,10 @@ export default function Welcome() {
                     >
                       <Suspense
                         fallback={
-                          <div className="h-64 animate-pulse rounded-2xl border border-[#EDE8DE] bg-[#F4F2ED] md:h-72" />
+                          <div data-section-loading className="h-64 animate-pulse rounded-2xl border border-[#EDE8DE] bg-[#F4F2ED] md:h-72" />
                         }
                       >
-                        <ProductCard product={product} compact showPremadeQuoteInside={false} />
+                        <ProductCard product={product} compact showPremadeQuoteInside={false} eager />
                       </Suspense>
                     </div>
                   ))}

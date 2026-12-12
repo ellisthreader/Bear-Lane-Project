@@ -70,8 +70,10 @@ class AppServiceProvider extends ServiceProvider
                 ]);
         });
 
-        // Prefetch assets via Vite
-        Vite::prefetch(concurrency: 3);
+        // Prefetch other pages' code for faster navigation, but only once the first page
+        // has fully loaded: app.blade.php fires "bl:prefetch" shortly after the splash fades,
+        // so these ~300 low-priority requests never queue ahead of homepage images.
+        Vite::prefetch(concurrency: 3, event: 'bl:prefetch');
 
         // Register UserObserver
         User::observe(UserObserver::class);
