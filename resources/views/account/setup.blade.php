@@ -29,7 +29,7 @@
         <p>It has already been used or has expired. If you have saved your login, <a href="/login">sign in here</a>. Otherwise, reply to your handover email for a new link.</p>
     @else
         <h1>Set up your login</h1>
-        <p>Choose the username and password you will use to manage Bear Lane. You can also sign in with <strong>{{ $email }}</strong>.</p>
+        <p>Choose the username and password you will use to manage Bear Lane.@if ($email) You can also sign in with <strong>{{ $email }}</strong>.@endif</p>
         <form method="post" action="{{ $action }}">
             @csrf
             <div class="field">

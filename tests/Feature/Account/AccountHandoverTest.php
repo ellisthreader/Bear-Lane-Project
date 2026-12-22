@@ -55,6 +55,25 @@ class AccountHandoverTest extends TestCase
         $this->get($link)->assertForbidden();
     }
 
+    public function test_keep_email_leaves_both_accounts_addresses_alone(): void
+    {
+        $admin = $this->admin();
+        $shopper = User::create(['username' => 'kela', 'email' => 'owner@example.com', 'password' => Hash::make('Shopper-pass-1')]);
+        \Illuminate\Support\Facades\Mail::fake();
+
+        $this->artisan('admin:send-handover', ['email' => 'owner@example.com'])->assertFailed();
+        $this->artisan('admin:send-handover', ['email' => 'owner@example.com', '--keep-email' => true])->assertSuccessful();
+
+        $link = $this->path(AccountSetupController::linkFor($admin, $admin->email));
+        $this->get($link)->assertOk()->assertDontSee('You can also sign in with');
+        $this->post($link, ['username' => 'mikela', 'password' => 'brand-new-pass-9', 'password_confirmation' => 'brand-new-pass-9'])
+            ->assertRedirect('/admin/dashboard');
+
+        $this->assertSame('admin@admin.com', $admin->refresh()->email);
+        $this->assertSame('owner@example.com', $shopper->refresh()->email);
+        $this->assertSame('kela', $shopper->username);
+    }
+
     public function test_signed_in_user_can_change_their_password(): void
     {
         $admin = $this->admin();

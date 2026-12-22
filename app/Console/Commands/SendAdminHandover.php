@@ -15,6 +15,7 @@ class SendAdminHandover extends Command
         {email : Where to send the handover, and the new admin email address}
         {--admin= : Email of the admin account, if there is more than one}
         {--lock : Replace the current password with a random one first}
+        {--keep-email : Leave the admin email as it is, for when the address is on another account}
         {--preview= : Write the email to this file instead of sending it}';
 
     protected $description = 'Email the owner a one-time link to choose their admin username and password';
@@ -33,6 +34,7 @@ class SendAdminHandover extends Command
             file_put_contents($preview, view('emails.total-handover', [
                 'setupUrl' => rtrim((string) config('app.url'), '/') . '/account-setup/preview',
                 'email' => $email,
+                'usernameOnly' => (bool) $this->option('keep-email'),
             ])->render());
             $this->info("Preview written to {$preview}");
             return self::SUCCESS;
@@ -50,7 +52,10 @@ class SendAdminHandover extends Command
 
         $admin = $admins->first();
 
-        if (User::where('email', $email)->whereKeyNot($admin->id)->exists()) {
+        $keepEmail = (bool) $this->option('keep-email');
+        $loginEmail = $keepEmail ? $admin->email : $email;
+
+        if (! $keepEmail && User::where('email', $email)->whereKeyNot($admin->id)->exists()) {
             $this->error('Another account already uses that email address. Nothing was changed or sent.');
             return self::FAILURE;
         }
@@ -60,9 +65,9 @@ class SendAdminHandover extends Command
             $this->info('Old password disabled.');
         }
 
-        $setupUrl = AccountSetupController::linkFor($admin, $email);
+        $setupUrl = AccountSetupController::linkFor($admin, $loginEmail);
 
-        Mail::send('emails.total-handover', ['setupUrl' => $setupUrl, 'email' => $email], function ($message) use ($email) {
+        Mail::send('emails.total-handover', ['setupUrl' => $setupUrl, 'email' => $email, 'usernameOnly' => $keepEmail], function ($message) use ($email) {
             $message->to($email)->subject('Total Handover');
         });
 

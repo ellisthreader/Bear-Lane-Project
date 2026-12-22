@@ -43,7 +43,8 @@ class AccountSetupController extends Controller
 
         return view('account.setup', [
             'expired' => false,
-            'email' => (string) $request->query('email'),
+            // Only offered as a sign-in address when saving will actually change to it.
+            'email' => $request->query('email') === $user->email ? null : (string) $request->query('email'),
             'action' => $request->getRequestUri(),
         ]);
     }

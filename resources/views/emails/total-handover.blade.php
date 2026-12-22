@@ -26,7 +26,10 @@
 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ $card }}"><tr><td style="padding:20px;">
         <h2 style="{{ $h2 }}"><span style="{{ $num }}">2</span>Signing in from now on</h2>
-        <p style="margin:0 0 10px;">Go to <a href="{{ url('/login') }}" style="color:#8A6D2B;font-weight:700;">{{ preg_replace('#^https?://#', '', url('/login')) }}</a> and enter your username (or {{ $email }}) and your password. You will land on your admin dashboard.</p>
+        <p style="margin:0 0 10px;">Go to <a href="{{ url('/login') }}" style="color:#8A6D2B;font-weight:700;">{{ preg_replace('#^https?://#', '', url('/login')) }}</a> and enter your username{{ $usernameOnly ? '' : ' (or ' . $email . ')' }} and your password. You will land on your admin dashboard.</p>
+        @if ($usernameOnly)
+            <p style="margin:0 0 10px;padding:10px 12px;background:#FFF8E6;border-radius:8px;"><strong>Use your new username, not your email address.</strong> {{ $email }} already belongs to your separate shopper account, which has not been changed.</p>
+        @endif
         <p style="margin:0;"><strong>To change them later:</strong> open <a href="{{ url('/profile') }}" style="color:#8A6D2B;font-weight:700;">your account page</a>. Use <strong>Change password</strong> for your password, or <strong>Edit Profile</strong> for your username.</p>
     </td></tr></table>
 
