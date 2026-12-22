@@ -331,6 +331,14 @@ Route::post('/login/method', [AuthController::class, 'loginMethod']);
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+// One-time owner setup link (see admin:send-handover) and signed-in password change.
+Route::get('/account-setup/{user}', [\App\Http\Controllers\Account\AccountSetupController::class, 'show'])
+    ->middleware('throttle:20,1')->name('account.setup');
+Route::post('/account-setup/{user}', [\App\Http\Controllers\Account\AccountSetupController::class, 'store'])
+    ->middleware('throttle:10,1');
+Route::put('/account/password', [\App\Http\Controllers\Account\ChangePasswordController::class, 'update'])
+    ->middleware(['auth', 'throttle:6,1'])->name('account.password');
+
 Route::get('/reset-password/{token}', fn(Request $request, $token) =>
     Inertia::render('Auth/ResetPassword', [
         'token' => $token,

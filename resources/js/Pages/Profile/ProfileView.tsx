@@ -36,7 +36,7 @@ function ProfileViewBody() {
         <div className="hidden lg:block">
           <ProfileSidebar />
         </div>
-        <section className="min-h-0 flex-1 overflow-visible hit-test-fix">
+        <section className="min-h-0 min-w-0 flex-1 overflow-visible hit-test-fix">
           <ProfileContent />
         </section>
       </main>

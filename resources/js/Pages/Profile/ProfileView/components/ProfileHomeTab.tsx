@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState } from "react";
+import ChangePasswordModal from "./ChangePasswordModal";
 import { useProfileViewContext } from "../ProfileViewContext";
 import AddressBookSection from "./AddressBookSection";
 import PaymentMethodsSection from "./PaymentMethodsSection";
@@ -25,6 +26,7 @@ export default function ProfileHomeTab() {
     secondsLeft,
     cooldownLabel,
   } = useProfileViewContext();
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
 
   if (!user) return null;
 
@@ -85,27 +87,36 @@ export default function ProfileHomeTab() {
 
             <div>
               <div className="divide-y divide-[#E9D9B7] rounded-2xl border border-[#E7D8B4]/80 bg-[#FFFDF8]">
-                <div className="grid grid-cols-[130px_1fr] px-4 py-3 text-sm">
+                <div className="grid grid-cols-[90px_minmax(0,1fr)] sm:grid-cols-[130px_minmax(0,1fr)] px-4 py-3 text-sm">
                   <p className="font-medium text-[#8C7D5D]">Name</p>
                   <p className="font-semibold text-[#2A2314]">{user.name}</p>
                 </div>
-                <div className="grid grid-cols-[130px_1fr] px-4 py-3 text-sm">
+                <div className="grid grid-cols-[90px_minmax(0,1fr)] sm:grid-cols-[130px_minmax(0,1fr)] px-4 py-3 text-sm">
                   <p className="font-medium text-[#8C7D5D]">Username</p>
                   <p className="font-semibold text-[#2A2314]">@{user.username}</p>
                 </div>
-                <div className="grid grid-cols-[130px_1fr] px-4 py-3 text-sm">
+                <div className="grid grid-cols-[90px_minmax(0,1fr)] sm:grid-cols-[130px_minmax(0,1fr)] px-4 py-3 text-sm">
                   <p className="font-medium text-[#8C7D5D]">Email</p>
                   <p className="font-semibold text-[#2A2314] break-all">{user.email}</p>
                 </div>
-                <div className="grid grid-cols-[130px_1fr] px-4 py-3 text-sm">
+                <div className="grid grid-cols-[90px_minmax(0,1fr)] sm:grid-cols-[130px_minmax(0,1fr)] px-4 py-3 text-sm">
                   <p className="font-medium text-[#8C7D5D]">Password</p>
                   <p className="font-semibold text-[#2A2314]">
                     {user.is_oauth
                       ? `Handled by ${getProviderLabel(user.oauth_provider)}`
                       : "••••••••"}
+                    {!user.is_oauth && (
+                      <button
+                        type="button"
+                        onClick={() => setShowPasswordModal(true)}
+                        className="mt-2 block whitespace-nowrap rounded-lg border border-[#D7BE84] px-3 py-1 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF9EA]"
+                      >
+                        Change password
+                      </button>
+                    )}
                   </p>
                 </div>
-                <div className="grid grid-cols-[130px_1fr] px-4 py-3 text-sm">
+                <div className="grid grid-cols-[90px_minmax(0,1fr)] sm:grid-cols-[130px_minmax(0,1fr)] px-4 py-3 text-sm">
                   <p className="font-medium text-[#8C7D5D]">Phone</p>
                   <p className="font-semibold text-[#2A2314]">{user.phone || "Not set"}</p>
                 </div>
@@ -121,6 +132,7 @@ export default function ProfileHomeTab() {
       </div>
 
       <ProductRecommendations />
+      <ChangePasswordModal show={showPasswordModal} onClose={() => setShowPasswordModal(false)} />
     </div>
   );
 }
