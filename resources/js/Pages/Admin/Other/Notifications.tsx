@@ -1,8 +1,5 @@
 import React from "react";
-import { Head, Link } from "@inertiajs/react";
-import { ArrowLeft, BellRing, Mail, Save } from "lucide-react";
-import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
-import AdminTopNav from "@/Components/Admin/AdminTopNav";
+import { AdminPage, Button, Card, Notice, Toggle, getCsrfToken } from "@/Components/Admin/ui";
 
 type NotificationEventSettings = {
   in_app: boolean;
@@ -33,8 +30,6 @@ type Props = {
   ownerEmail: string;
 };
 
-const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-
 const normalize = (
   catalog: NotificationCatalogSection[],
   settings: NotificationSettings
@@ -53,6 +48,15 @@ const normalize = (
 
   return next;
 };
+
+/** "Sales & Support" → "Sales & support". Words already in capitals (FAQ) are left alone. */
+const sentenceCase = (value: string) =>
+  value
+    .split(" ")
+    .map((word, index) => (index > 0 && word !== word.toUpperCase() ? word.toLowerCase() : word))
+    .join(" ");
+
+const plainDescription = (value: string) => value.replace(/^Triggered when /, "When ");
 
 export default function NotificationsPage({ notificationSettings, notificationCatalog, requiredEmailEvents, ownerEmail }: Props) {
   const [form, setForm] = React.useState<NotificationSettings>(() => normalize(notificationCatalog, notificationSettings));
@@ -114,110 +118,70 @@ export default function NotificationsPage({ notificationSettings, notificationCa
   };
 
   return (
-    <AuthenticatedLayout>
-      <Head title="Admin Notifications" />
-      <AdminTopNav />
+    <AdminPage
+      title="Notifications"
+      description="Choose what alerts you in the admin and by email."
+      backHref="/admin/other"
+      backLabel="Settings"
+      width="narrow"
+    >
+      <Notice>
+        <span className="break-words">
+          Emails go to {ownerEmail}. Customer requests are always emailed, so those email switches stay on. On-site alerts show inside the admin.
+        </span>
+      </Notice>
 
-      <div className="min-h-screen bg-[#FAF8F2] px-4 py-8 text-[#2D2515] sm:px-8">
-        <div className="mx-auto w-full max-w-6xl space-y-5">
-          <div className="rounded-3xl border border-[#E5D4AF] bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">OTHER / NOTIFICATIONS</p>
-                <h1 className="mt-1 text-2xl font-bold">Admin Notification Controls</h1>
-                <p className="mt-1 text-sm text-[#6B5A34]">
-                  Choose dashboard alerts and optional owner emails. Customer requests always email {ownerEmail}.
-                </p>
-              </div>
-              <Link
-                href="/admin/other"
-                className="inline-flex items-center gap-2 rounded-xl border border-[#D6BB80] bg-white px-4 py-2 text-sm font-semibold text-[#7D6228] hover:border-[#C29A4F]"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </Link>
-            </div>
-          </div>
+      <form onSubmit={handleSave} className="space-y-6">
+        {notificationCatalog.map((section) => (
+          <Card key={section.id} title={sentenceCase(section.title)} description={section.description} padding="none">
+            <ul className="divide-y divide-admin-line border-t border-admin-line">
+              {section.items.map((item) => {
+                const eventSettings = form.events[item.key] || { in_app: true, email: true };
 
-          <form onSubmit={handleSave} className="space-y-4">
-            <div className="rounded-2xl border border-[#E4D2AA] bg-white p-4 shadow-sm">
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_170px_170px]">
-                <div className="text-xs font-semibold uppercase tracking-[0.1em] text-[#8A6D2B]">Event</div>
-                <div className="inline-flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-[0.1em] text-[#8A6D2B]">
-                  <BellRing className="h-4 w-4" />
-                  On-Site
-                </div>
-                <div className="inline-flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-[0.1em] text-[#8A6D2B]">
-                  <Mail className="h-4 w-4" />
-                  Email
-                </div>
-              </div>
-            </div>
+                return (
+                  <li key={item.key} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6">
+                    <div className="min-w-0">
+                      <p className="text-[15px] font-medium text-admin-ink">{item.title}</p>
+                      <p className="mt-0.5 text-sm text-admin-muted">{plainDescription(item.description)}</p>
+                    </div>
 
-            {notificationCatalog.map((section) => (
-              <section key={section.id} className="rounded-2xl border border-[#E4D2AA] bg-white p-5 shadow-sm">
-                <h2 className="text-lg font-semibold text-[#2D2515]">{section.title}</h2>
-                <p className="mt-1 text-sm text-[#6B5A34]">{section.description}</p>
+                    <div className="flex shrink-0 gap-6">
+                      <Toggle
+                        checked={eventSettings.in_app}
+                        onChange={(next) => setToggle(item.key, "in_app", next)}
+                        label={
+                          <>
+                            On-site<span className="sr-only">: {item.title}</span>
+                          </>
+                        }
+                      />
+                      <Toggle
+                        checked={eventSettings.email}
+                        disabled={requiredEmailEvents.includes(item.key)}
+                        onChange={(next) => setToggle(item.key, "email", next)}
+                        label={
+                          <>
+                            Email<span className="sr-only">: {item.title}</span>
+                          </>
+                        }
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        ))}
 
-                <div className="mt-4 divide-y divide-[#EFE3C7] rounded-xl border border-[#E9DBBD] bg-[#FFFEFB]">
-                  {section.items.map((item) => {
-                    const eventSettings = form.events[item.key] || { in_app: true, email: true };
+        {message ? <Notice tone="success">{message}</Notice> : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
 
-                    return (
-                      <div key={item.key} className="grid grid-cols-1 items-center gap-3 px-4 py-4 md:grid-cols-[1fr_170px_170px]">
-                        <div>
-                          <p className="text-sm font-semibold text-[#3B2F19]">{item.title}</p>
-                          <p className="mt-1 text-xs text-[#7A6841]">{item.description}</p>
-                        </div>
-
-                        <label className="inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#6B5A34]">
-                          <input
-                            type="checkbox"
-                            checked={eventSettings.in_app}
-                            onChange={(event) => setToggle(item.key, "in_app", event.target.checked)}
-                            className="h-4 w-4 rounded border-[#CFAF67]"
-                          />
-                          Enabled
-                        </label>
-
-                        <label className="inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#6B5A34]">
-                          <input
-                            type="checkbox"
-                            checked={eventSettings.email}
-                            disabled={requiredEmailEvents.includes(item.key)}
-                            onChange={(event) => setToggle(item.key, "email", event.target.checked)}
-                            className="h-4 w-4 rounded border-[#CFAF67]"
-                          />
-                          Enabled
-                        </label>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
-
-            <div className="rounded-2xl border border-[#E4D2AA] bg-white p-4 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-[#6B5A34]">
-                  Email alerts go to {ownerEmail}. Customer requests always send an email. On-site alerts control dashboard indicators and feed visibility.
-                </p>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#C6A75E] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#B8994E] disabled:opacity-70"
-                >
-                  <Save className="h-4 w-4" />
-                  {saving ? "Saving..." : "Save Notification Settings"}
-                </button>
-              </div>
-
-              {message ? <p className="mt-3 text-sm text-emerald-700">{message}</p> : null}
-              {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
-            </div>
-          </form>
+        <div className="flex justify-end">
+          <Button type="submit" variant="primary" size="md" loading={saving} className="w-full sm:w-auto">
+            {saving ? "Saving..." : "Save notifications"}
+          </Button>
         </div>
-      </div>
-    </AuthenticatedLayout>
+      </form>
+    </AdminPage>
   );
 }

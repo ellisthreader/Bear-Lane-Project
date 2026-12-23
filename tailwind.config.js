@@ -10,6 +10,29 @@ export default {
   ],
   theme: {
     extend: {
+      // Admin console only (resources/js/Components/Admin). One calm, neutral set of colours.
+      colors: {
+        admin: {
+          canvas: "#F7F6F3",
+          sunken: "#F2F0EA",
+          line: "#E8E4DA",
+          "line-strong": "#D8D2C4",
+          ink: "#1D1A14",
+          body: "#544F43",
+          muted: "#777062",
+          accent: "#86661C",
+          gold: "#C6A75E",
+          tint: "#F6EFDD",
+          danger: "#B42318",
+          "danger-tint": "#FDF1EF",
+          success: "#1B6E35",
+          "success-tint": "#EDF7EF",
+          info: "#2B5C9C",
+          "info-tint": "#EEF4FB",
+          warn: "#8A5A00",
+          "warn-tint": "#FCF3DE",
+        },
+      },
       keyframes: {
         "fade-in": {
           "0%": { opacity: "0", transform: "translateY(6px)" },

@@ -1,7 +1,20 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, router } from "@inertiajs/react";
-import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
-import AdminTopNav from "@/Components/Admin/AdminTopNav";
+import { ChevronDown, ChevronRight, ImageOff, Mail, MessageSquare, TriangleAlert, X } from "lucide-react";
+import {
+  AdminPage,
+  Button,
+  Card,
+  Chip,
+  Dialog,
+  EmptyState,
+  Field,
+  Input,
+  Notice,
+  Select,
+  Textarea,
+  Toggle,
+} from "@/Components/Admin/ui";
 
 type UserSummary = {
   id: number;
@@ -131,6 +144,117 @@ const formatPrice = (value: string | number | null | undefined) => {
   return `£${amount.toFixed(2)}`;
 };
 
+const toAddressForm = (address: UserAddress) => ({
+  ...address,
+  label: address.label || "",
+  phone: address.phone || "",
+  address_line2: address.address_line2 || "",
+  county: address.county || "",
+});
+
+const capitalise = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+
+const providerName = (type: string) =>
+  ({ card: "Card", paypal: "PayPal", klarna: "Klarna" } as Record<string, string>)[type] || capitalise(type);
+
+type AddressKey =
+  | "label"
+  | "phone"
+  | "first_name"
+  | "last_name"
+  | "address_line1"
+  | "address_line2"
+  | "city"
+  | "county"
+  | "postcode"
+  | "country";
+
+const ADDRESS_FIELDS: Array<{ key: AddressKey; label: string; required?: boolean; wide?: boolean }> = [
+  { key: "label", label: "Label" },
+  { key: "phone", label: "Phone" },
+  { key: "first_name", label: "First name", required: true },
+  { key: "last_name", label: "Last name", required: true },
+  { key: "address_line1", label: "Address line 1", required: true, wide: true },
+  { key: "address_line2", label: "Address line 2", wide: true },
+  { key: "city", label: "City", required: true },
+  { key: "county", label: "County" },
+  { key: "postcode", label: "Postcode", required: true },
+  { key: "country", label: "Country", required: true },
+];
+
+function AddressFields({
+  value,
+  onChange,
+  idPrefix,
+  markRequired = false,
+}: {
+  value: Partial<Record<AddressKey, string | null>>;
+  onChange: (key: AddressKey, next: string) => void;
+  idPrefix: string;
+  markRequired?: boolean;
+}) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+      {ADDRESS_FIELDS.map((field) => (
+        <Field
+          key={field.key}
+          label={markRequired && field.required ? `${field.label} (required)` : field.label}
+          htmlFor={`${idPrefix}-${field.key}`}
+          className={field.wide ? "sm:col-span-2" : ""}
+        >
+          <Input id={`${idPrefix}-${field.key}`} value={value[field.key] || ""} onChange={(e) => onChange(field.key, e.target.value)} />
+        </Field>
+      ))}
+    </div>
+  );
+}
+
+function Avatar({ src, name }: { src: string | null; name: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+
+  return (
+    <span className="inline-flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-admin-tint text-2xl font-semibold text-admin-accent">
+      {src && !failed && !src.endsWith("avatars/default.png") ? (
+        <img loading="lazy" decoding="async" src={src} alt="" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+      ) : (
+        (name || "U").charAt(0).toUpperCase()
+      )}
+    </span>
+  );
+}
+
+function Thumb({ src, alt }: { src?: string | null; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+
+  return (
+    <span className="inline-flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-admin-sunken text-admin-muted">
+      {src && !failed ? (
+        <img loading="lazy" decoding="async" src={src} alt={alt} onError={() => setFailed(true)} className="h-full w-full object-cover" />
+      ) : (
+        <ImageOff className="h-5 w-5" aria-label="No image" />
+      )}
+    </span>
+  );
+}
+
+function OrderStatus({ status }: { status?: string | null }) {
+  const value = String(status || "").toLowerCase();
+  if (!value) return null;
+  const tone = value.includes("deliver")
+    ? "success"
+    : value.includes("cancel")
+    ? "danger"
+    : value.includes("dispatch") || value.includes("ship")
+    ? "info"
+    : value.includes("pack") || value.includes("pending")
+    ? "gold"
+    : "neutral";
+
+  return <Chip tone={tone}>{capitalise(value.replace(/_/g, " "))}</Chip>;
+}
+
 export default function UserDetailsPage({
   user,
   addresses = [],
@@ -141,7 +265,7 @@ export default function UserDetailsPage({
   raw_attributes,
 }: UserDetailsPageProps) {
   const signUpMethod = user.is_oauth
-    ? `OAuth (${user.oauth_provider || "provider unknown"})`
+    ? `${capitalise(user.oauth_provider || "another service")} sign-in`
     : "Email and password";
 
   const attributeEntries = Object.entries(raw_attributes || {}).sort(([a], [b]) => a.localeCompare(b));
@@ -170,15 +294,7 @@ export default function UserDetailsPage({
     phone: user.phone || "",
     email: user.email || "",
   });
-  const [addressesForm, setAddressesForm] = useState(
-    addresses.map((address) => ({
-      ...address,
-      label: address.label || "",
-      phone: address.phone || "",
-      address_line2: address.address_line2 || "",
-      county: address.county || "",
-    })),
-  );
+  const [addressesForm, setAddressesForm] = useState(addresses.map(toAddressForm));
   const [newAddressForm, setNewAddressForm] = useState({
     label: "",
     first_name: "",
@@ -223,16 +339,42 @@ export default function UserDetailsPage({
   }, [user.username, user.name, user.phone, user.email]);
 
   useEffect(() => {
-    setAddressesForm(
-      addresses.map((address) => ({
-        ...address,
-        label: address.label || "",
-        phone: address.phone || "",
-        address_line2: address.address_line2 || "",
-        county: address.county || "",
-      })),
-    );
+    setAddressesForm(addresses.map(toAddressForm));
   }, [addresses]);
+
+  // Success messages float over the page, so they tidy themselves away.
+  useEffect(() => {
+    if (!actionMessage || actionTone !== "success") return;
+    const timer = window.setTimeout(() => setActionMessage(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [actionMessage, actionTone]);
+
+  // A half-written message is kept if the window is closed by accident, but never carried to another kind.
+  const lastActionRef = useRef<null | "warning" | "email" | "message">(null);
+
+  const openAction = (kind: "warning" | "email" | "message") => {
+    if (lastActionRef.current !== kind) {
+      setAdminActionSubject("");
+      setAdminActionMessage("");
+    }
+    lastActionRef.current = kind;
+    setActionMessage("");
+    setAdminAction(kind);
+  };
+
+  const cancelAction = () => {
+    setAdminAction(null);
+    setAdminActionMessage("");
+    setAdminActionSubject("");
+  };
+
+  const cancelAddressEdit = () => {
+    const saved = addresses.find((address) => address.id === editingAddressId);
+    if (saved) {
+      setAddressesForm((prev) => prev.map((item) => (item.id === saved.id ? toAddressForm(saved) : item)));
+    }
+    setEditingAddressId(null);
+  };
 
   const getCsrfToken = () =>
     (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content || "";
@@ -581,537 +723,520 @@ export default function UserDetailsPage({
     }
   };
 
+  const displayName = user.name || user.username || "Customer";
+  const editingAddress = addressesForm.find((address) => address.id === editingAddressId) || null;
+  const actionTitle =
+    adminAction === "warning" ? "Issue warning" : adminAction === "email" ? "Send email" : "Send website message";
+
+  const accountFacts: Array<[string, string]> = [
+    ["Signed up with", signUpMethod],
+    ["Joined", formatDate(user.created_at)],
+    ["Admin", user.is_admin ? "Yes" : "No"],
+    [
+      "Country",
+      `${countryFlag ? `${countryFlag} ` : ""}${countryCode || "Not known"}${user.country ? ` (${user.country})` : ""}`,
+    ],
+  ];
+
   return (
-    <AuthenticatedLayout>
-      <AdminTopNav />
-      <div className="min-h-screen bg-[#FAF8F2] px-6 py-10 text-[#2D2515] sm:px-10">
-        <div className="mx-auto w-full max-w-5xl rounded-3xl border border-[#E5D4AF] bg-white p-6 shadow-sm">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-bold">User Profile</h1>
-              <p className="mt-1 text-sm text-[#6B5A34]">Admin editable profile controls.</p>
-            </div>
-            <Link
-              href="/admin/users"
-              className="rounded-xl border border-[#D7BE84] bg-[#FFFCF4] px-3 py-2 text-sm font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF]"
-            >
-              Back to Users
-            </Link>
-          </div>
-          {actionMessage ? (
-            <div
-              className={`mb-4 rounded-xl px-4 py-2 text-sm ${
-                actionTone === "success"
-                  ? "border border-[#CFE6B5] bg-[#F2FFE8] text-[#3F5F1E]"
-                  : "border border-[#E8B5B5] bg-[#FFF1F1] text-[#7A2C2C]"
-              }`}
-            >
-              {actionMessage}
-            </div>
-          ) : null}
-
-          <div className="mb-5 rounded-2xl border border-[#E5D4AF] bg-gradient-to-r from-[#FFF8EA] to-[#FFFDF6] p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6D2B]">Admin Actions</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" onClick={deleteAccount} disabled={isSubmitting} className="rounded-lg border border-[#E0B2B2] bg-[#FFF3F3] px-3 py-1.5 text-xs font-semibold text-[#8D3434] hover:bg-[#FFE5E5] disabled:opacity-60">Delete account</button>
-              <button type="button" onClick={() => setAdminAction("warning")} className="rounded-lg border border-[#E8D39B] bg-[#FFF9E8] px-3 py-1.5 text-xs font-semibold text-[#7B6530] hover:bg-[#FFF0CC]">Issue Warning</button>
-              <button type="button" onClick={() => setAdminAction("email")} className="rounded-lg border border-[#D2C29A] bg-[#FFFCF4] px-3 py-1.5 text-xs font-semibold text-[#6C5A35] hover:bg-[#FFF3DC]">Send email</button>
-              <button type="button" onClick={() => setAdminAction("message")} className="rounded-lg border border-[#C9B98E] bg-[#FAF6EA] px-3 py-1.5 text-xs font-semibold text-[#5E4D2A] hover:bg-[#F2EAD6]">Send website message</button>
-            </div>
-            {adminAction ? (
-              <div className="mt-3 rounded-xl border border-[#E5D4AF] bg-white p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6D2B]">
-                  {adminAction === "warning" ? "Issue Warning" : adminAction === "email" ? "Send Email" : "Send Website Message"}
-                </p>
-                {adminAction === "email" ? (
-                  <input
-                    value={adminActionSubject}
-                    onChange={(e) => setAdminActionSubject(e.target.value)}
-                    placeholder="Subject"
-                    className="mt-2 w-full rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm"
-                  />
-                ) : null}
-                <textarea
-                  value={adminActionMessage}
-                  onChange={(e) => setAdminActionMessage(e.target.value)}
-                  placeholder="Message"
-                  rows={4}
-                  className="mt-2 w-full rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm"
-                />
-                <div className="mt-2 flex gap-2">
-                  <button type="button" onClick={submitAdminAction} disabled={isSubmitting} className="rounded-lg border border-[#D7BE84] bg-[#FFFCF4] px-3 py-1.5 text-xs font-semibold text-[#7B6530] hover:bg-[#FFF4DF] disabled:opacity-60">Send</button>
-                  <button type="button" onClick={() => { setAdminAction(null); setAdminActionMessage(""); setAdminActionSubject(""); }} className="rounded-lg border border-[#E2D5B8] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6A45] hover:bg-[#FFF8EA]">Cancel</button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-[#E5D4AF] bg-[#FFFEFA] p-4 md:grid-cols-[220px_1fr]">
-            <div className="flex flex-col items-center justify-start rounded-xl border border-[#EBDDBD] bg-[#FFF9EC] p-4">
-              <div className="h-24 w-24 overflow-hidden rounded-full border border-[#E2CCA1] bg-white">
-                {user.avatar_url ? (
-                  <img loading="lazy" decoding="async" src={user.avatar_url} alt={`${pretty(user.username)} avatar`} className="h-full w-full object-cover" />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-[#8A6D2B]">
-                    {String(user.username || user.name || "U").slice(0, 1).toUpperCase()}
-                  </div>
-                )}
-              </div>
-              <p className="mt-3 text-sm font-semibold text-[#2D2515]">@{pretty(user.username)}</p>
-              <p className="mt-1 text-xs text-[#6B5A34]">{pretty(user.name)}</p>
-              <label className="mt-3 w-full text-xs text-[#6B5A34]">
-                Upload photo
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={(e) => setSelectedAvatarFile(e.target.files?.[0] || null)}
-                  className="mt-1 w-full rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm text-[#2D2515]"
-                />
-              </label>
-              <button
-                type="button"
-                onClick={uploadProfilePhoto}
-                disabled={isSubmitting || !selectedAvatarFile}
-                className="mt-2 w-full rounded-lg border border-[#D7BE84] bg-[#FFFCF4] px-3 py-1.5 text-sm font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF] disabled:opacity-60"
-              >
-                Upload photo
-              </button>
-              <button
-                type="button"
-                onClick={resetProfilePhoto}
-                disabled={isSubmitting}
-                className="mt-2 w-full rounded-lg border border-[#E2D5B8] bg-white px-3 py-1.5 text-sm font-semibold text-[#7B6A45] transition hover:bg-[#FFF8EA] disabled:opacity-60"
-              >
-                Reset to Default Picture
-              </button>
-            </div>
-
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6D2B]">Profile</p>
-              <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
-                <label className="text-xs text-[#6B5A34]">
-                  Username
-                  <input
-                    value={profileForm.username}
-                    onChange={(e) => setProfileForm((prev) => ({ ...prev, username: e.target.value }))}
-                    className="mt-1 w-full rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm text-[#2D2515]"
-                  />
-                </label>
-                <label className="text-xs text-[#6B5A34]">
-                  Name
-                  <input
-                    value={profileForm.name}
-                    onChange={(e) => setProfileForm((prev) => ({ ...prev, name: e.target.value }))}
-                    className="mt-1 w-full rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm text-[#2D2515]"
-                  />
-                </label>
-                <label className="text-xs text-[#6B5A34]">
-                  Phone
-                  <input
-                    value={profileForm.phone}
-                    onChange={(e) => setProfileForm((prev) => ({ ...prev, phone: e.target.value }))}
-                    className="mt-1 w-full rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm text-[#2D2515]"
-                  />
-                </label>
-                <label className="text-xs text-[#6B5A34] md:col-span-2">
-                  Email
-                  <input
-                    value={profileForm.email}
-                    onChange={(e) => setProfileForm((prev) => ({ ...prev, email: e.target.value }))}
-                    className="mt-1 w-full rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm text-[#2D2515]"
-                  />
-                </label>
-              </div>
-              <div className="mt-3">
-                <button
-                  type="button"
-                  onClick={saveProfile}
-                  disabled={isSubmitting}
-                  className="rounded-lg border border-[#D7BE84] bg-[#FFFCF4] px-3 py-1.5 text-sm font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF] disabled:opacity-60"
-                >
-                  Save profile
+    <AdminPage
+      title={displayName}
+      backHref="/admin/users"
+      backLabel="Customers"
+      description={
+        <span className="break-words">
+          @{pretty(user.username)} · {pretty(user.email)}
+        </span>
+      }
+      actions={
+        <>
+          <Button variant="primary" onClick={() => openAction("email")} icon={<Mail className="h-4 w-4" />}>
+            Send email
+          </Button>
+          <Button onClick={() => openAction("message")} icon={<MessageSquare className="h-4 w-4" />}>
+            Send website message
+          </Button>
+          <Button onClick={() => openAction("warning")} icon={<TriangleAlert className="h-4 w-4" />}>
+            Issue warning
+          </Button>
+        </>
+      }
+    >
+      {actionMessage ? (
+        <div className="pointer-events-none fixed inset-x-0 top-16 z-[125] !mt-0 flex justify-center px-4 lg:left-[248px] lg:top-4">
+          <div className="pointer-events-auto w-full max-w-md rounded-xl shadow-md">
+            <Notice tone={actionTone}>
+              <div className="flex items-start justify-between gap-3">
+                <span className="min-w-0 break-words">{actionMessage}</span>
+                <button type="button" aria-label="Dismiss" onClick={() => setActionMessage("")} className="-my-1 shrink-0 p-1">
+                  <X className="h-4 w-4" />
                 </button>
               </div>
-
-              <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-[#8A6D2B]">Account</p>
-              <p className="mt-2 text-sm"><span className="font-semibold">How they signed up:</span> {signUpMethod}</p>
-              <p className="mt-1 text-sm"><span className="font-semibold">Date of sign up:</span> {formatDate(user.created_at)}</p>
-              <p className="mt-1 text-sm"><span className="font-semibold">Admin:</span> {user.is_admin ? "Yes" : "No"}</p>
-              <p className="mt-1 text-sm"><span className="font-semibold">Password:</span> *****</p>
-              <button
-                type="button"
-                onClick={sendPasswordReset}
-                disabled={isSubmitting}
-                className="mt-2 rounded-lg border border-[#D7BE84] bg-[#FFFCF4] px-3 py-1.5 text-sm font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF] disabled:opacity-60"
-              >
-                Send password reset email
-              </button>
-              <p className="mt-1 text-sm">
-                <span className="font-semibold">Country code:</span>{" "}
-                {countryFlag ? `${countryFlag} ` : ""}{countryCode || "N/A"}
-                {user.country ? ` (${user.country})` : ""}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-5 rounded-2xl border border-[#E5D4AF] bg-[#FFFEFA]">
-            <div className="border-b border-[#EDE0BF] px-4 py-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-[#8A6D2B]">
-                Address Book
-              </h2>
-            </div>
-            <div className="border-b border-[#EDE0BF] bg-[#FFF9EC] px-4 py-3">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6D2B]">Add Address</p>
-                <button
-                  type="button"
-                  onClick={() => setShowAddAddressForm((prev) => !prev)}
-                  className="rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF]"
-                >
-                  {showAddAddressForm ? "Close" : "Add Address"}
-                </button>
-              </div>
-              {showAddAddressForm ? (
-                <>
-                  <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
-                    <input value={newAddressForm.label} onChange={(e) => setNewAddressForm((prev) => ({ ...prev, label: e.target.value }))} placeholder="Label" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                    <input value={newAddressForm.phone} onChange={(e) => setNewAddressForm((prev) => ({ ...prev, phone: e.target.value }))} placeholder="Phone" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                    <input value={newAddressForm.first_name} onChange={(e) => setNewAddressForm((prev) => ({ ...prev, first_name: e.target.value }))} placeholder="First name*" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                    <input value={newAddressForm.last_name} onChange={(e) => setNewAddressForm((prev) => ({ ...prev, last_name: e.target.value }))} placeholder="Last name*" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                    <input value={newAddressForm.address_line1} onChange={(e) => setNewAddressForm((prev) => ({ ...prev, address_line1: e.target.value }))} placeholder="Address line 1*" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm md:col-span-2" />
-                    <input value={newAddressForm.address_line2} onChange={(e) => setNewAddressForm((prev) => ({ ...prev, address_line2: e.target.value }))} placeholder="Address line 2" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm md:col-span-2" />
-                    <input value={newAddressForm.city} onChange={(e) => setNewAddressForm((prev) => ({ ...prev, city: e.target.value }))} placeholder="City*" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                    <input value={newAddressForm.county} onChange={(e) => setNewAddressForm((prev) => ({ ...prev, county: e.target.value }))} placeholder="County" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                    <input value={newAddressForm.postcode} onChange={(e) => setNewAddressForm((prev) => ({ ...prev, postcode: e.target.value }))} placeholder="Postcode*" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                    <input value={newAddressForm.country} onChange={(e) => setNewAddressForm((prev) => ({ ...prev, country: e.target.value }))} placeholder="Country*" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                  </div>
-                  <div className="mt-2 flex items-center gap-3">
-                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#6B5A34]">
-                      <input
-                        type="checkbox"
-                        checked={newAddressForm.is_default}
-                        onChange={(e) => setNewAddressForm((prev) => ({ ...prev, is_default: e.target.checked }))}
-                        className="h-4 w-4 rounded border-[#D8C79F] text-[#B89443] focus:ring-[#B89443]"
-                      />
-                      Set as default
-                    </label>
-                    <button
-                      type="button"
-                      onClick={addAddress}
-                      disabled={isSubmitting}
-                      className="rounded-lg border border-[#D7BE84] bg-[#FFFCF4] px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF] disabled:opacity-60"
-                    >
-                      Add address
-                    </button>
-                  </div>
-                </>
-              ) : null}
-            </div>
-            <div className="divide-y divide-[#EDE0BF]">
-              {addresses.length === 0 ? (
-                <p className="px-4 py-4 text-sm text-[#6B5A34]">No saved addresses.</p>
-              ) : (
-                addressesForm.map((address) => (
-                  <div key={address.id} className="px-4 py-3 text-sm text-[#2D2515]">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="font-semibold">
-                          {address.first_name} {address.last_name}
-                          {address.is_default && <span className="ml-2 text-xs font-semibold text-[#8A6D2B]">Default</span>}
-                        </p>
-                        <p className="mt-1 text-xs text-[#7B6A45]">
-                          {[address.address_line1, address.city, address.postcode, address.country].filter(Boolean).join(", ")}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setEditingAddressId((prev) => (prev === address.id ? null : address.id))}
-                        className="rounded-lg border border-[#D7BE84] bg-[#FFFCF4] px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF]"
-                      >
-                        {editingAddressId === address.id ? "Close" : "Edit"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteAddress(address.id)}
-                        disabled={isSubmitting}
-                        className="rounded-lg border border-[#E0C891] bg-[#FFF9EC] px-3 py-1.5 text-xs font-semibold text-[#8A6D2B] transition hover:bg-[#FFF2D7] disabled:opacity-60"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                    {editingAddressId === address.id ? (
-                      <div className="mt-2">
-                        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                          <input value={address.label || ""} onChange={(e) => setAddressesForm((prev) => prev.map((item) => item.id === address.id ? { ...item, label: e.target.value } : item))} placeholder="Label" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                          <input value={address.phone || ""} onChange={(e) => setAddressesForm((prev) => prev.map((item) => item.id === address.id ? { ...item, phone: e.target.value } : item))} placeholder="Phone" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                          <input value={address.first_name} onChange={(e) => setAddressesForm((prev) => prev.map((item) => item.id === address.id ? { ...item, first_name: e.target.value } : item))} placeholder="First name" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                          <input value={address.last_name} onChange={(e) => setAddressesForm((prev) => prev.map((item) => item.id === address.id ? { ...item, last_name: e.target.value } : item))} placeholder="Last name" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                          <input value={address.address_line1} onChange={(e) => setAddressesForm((prev) => prev.map((item) => item.id === address.id ? { ...item, address_line1: e.target.value } : item))} placeholder="Address line 1" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm md:col-span-2" />
-                          <input value={address.address_line2 || ""} onChange={(e) => setAddressesForm((prev) => prev.map((item) => item.id === address.id ? { ...item, address_line2: e.target.value } : item))} placeholder="Address line 2" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm md:col-span-2" />
-                          <input value={address.city} onChange={(e) => setAddressesForm((prev) => prev.map((item) => item.id === address.id ? { ...item, city: e.target.value } : item))} placeholder="City" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                          <input value={address.county || ""} onChange={(e) => setAddressesForm((prev) => prev.map((item) => item.id === address.id ? { ...item, county: e.target.value } : item))} placeholder="County" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                          <input value={address.postcode} onChange={(e) => setAddressesForm((prev) => prev.map((item) => item.id === address.id ? { ...item, postcode: e.target.value } : item))} placeholder="Postcode" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                          <input value={address.country} onChange={(e) => setAddressesForm((prev) => prev.map((item) => item.id === address.id ? { ...item, country: e.target.value } : item))} placeholder="Country" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                        </div>
-                        <div className="mt-3 flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => saveAddress(address.id)}
-                            disabled={isSubmitting}
-                            className="rounded-lg border border-[#D7BE84] bg-[#FFFCF4] px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF] disabled:opacity-60"
-                          >
-                            Save changes
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingAddressId(null)}
-                            className="rounded-lg border border-[#E2D5B8] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6A45] transition hover:bg-[#FFF8EA]"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="mt-5 rounded-2xl border border-[#E5D4AF] bg-[#FFFEFA]">
-            <div className="border-b border-[#EDE0BF] px-4 py-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-[#8A6D2B]">
-                Payment Information
-              </h2>
-            </div>
-            <div className="border-b border-[#EDE0BF] bg-[#FFF9EC] px-4 py-3">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6D2B]">Add Payment Method</p>
-                <button
-                  type="button"
-                  onClick={() => setShowAddPaymentForm((prev) => !prev)}
-                  className="rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF]"
-                >
-                  {showAddPaymentForm ? "Close" : "Add Payment Method"}
-                </button>
-              </div>
-              {showAddPaymentForm ? (
-                <>
-                  <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-3">
-                    <select
-                      value={newPaymentForm.provider_type}
-                      onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, provider_type: e.target.value }))}
-                      className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm"
-                    >
-                      <option value="card">Card</option>
-                      <option value="paypal">PayPal</option>
-                      <option value="klarna">Klarna</option>
-                    </select>
-                    <input value={newPaymentForm.brand} onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, brand: e.target.value }))} placeholder="Brand / label" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                    <input value={newPaymentForm.last4} onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, last4: e.target.value.replace(/\D/g, "").slice(0, 4) }))} placeholder="Last 4 (card)" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                    <input value={newPaymentForm.exp_month} onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, exp_month: e.target.value.replace(/\D/g, "").slice(0, 2) }))} placeholder="Exp month" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                    <input value={newPaymentForm.exp_year} onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, exp_year: e.target.value.replace(/\D/g, "").slice(0, 4) }))} placeholder="Exp year" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                    <input value={newPaymentForm.cardholder_name} onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, cardholder_name: e.target.value }))} placeholder="Cardholder name" className="rounded-lg border border-[#E4D4AE] bg-white px-2 py-1.5 text-sm" />
-                  </div>
-                  <div className="mt-2 flex items-center gap-3">
-                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#6B5A34]">
-                      <input
-                        type="checkbox"
-                        checked={newPaymentForm.is_default}
-                        onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, is_default: e.target.checked }))}
-                        className="h-4 w-4 rounded border-[#D8C79F] text-[#B89443] focus:ring-[#B89443]"
-                      />
-                      Set as default
-                    </label>
-                    <button
-                      type="button"
-                      onClick={addPaymentMethod}
-                      disabled={isSubmitting}
-                      className="rounded-lg border border-[#D7BE84] bg-[#FFFCF4] px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF] disabled:opacity-60"
-                    >
-                      Add payment method
-                    </button>
-                  </div>
-                </>
-              ) : null}
-            </div>
-            <div className="divide-y divide-[#EDE0BF]">
-              {payment_methods.length === 0 ? (
-                <p className="px-4 py-4 text-sm text-[#6B5A34]">No saved payment methods.</p>
-              ) : (
-                payment_methods.map((method) => (
-                  <div key={method.id} className="px-4 py-3 text-sm text-[#2D2515]">
-                    <p className="font-semibold">
-                      {(method.provider_type || "card").toUpperCase()}
-                      {method.is_default && <span className="ml-2 text-xs font-semibold text-[#8A6D2B]">Default</span>}
-                    </p>
-                    <p className="mt-1 text-[#5F4D27]">
-                      {method.provider_type === "card"
-                        ? `${(method.brand || "Card").toUpperCase()} •••• ${method.last4 || "----"}`
-                        : "Linked account"}
-                    </p>
-                    {method.provider_type === "card" && (
-                      <p className="mt-1 text-xs text-[#7B6A45]">
-                        Expires {String(method.exp_month || "--").padStart(2, "0")}/{method.exp_year || "----"}
-                        {method.cardholder_name ? ` • ${method.cardholder_name}` : ""}
-                      </p>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => deletePaymentMethod(method.id)}
-                      disabled={isSubmitting}
-                      className="mt-2 rounded-lg border border-[#E0C891] bg-[#FFF9EC] px-2.5 py-1 text-xs font-semibold text-[#8A6D2B] transition hover:bg-[#FFF2D7] disabled:opacity-60"
-                    >
-                      Delete card
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="mt-5 rounded-2xl border border-[#E5D4AF] bg-[#FFFEFA]">
-            <div className="border-b border-[#EDE0BF] px-4 py-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-[#8A6D2B]">
-                Saved Designs
-              </h2>
-            </div>
-            <div className="divide-y divide-[#EDE0BF]">
-              {saved_designs.length === 0 ? (
-                <p className="px-4 py-4 text-sm text-[#6B5A34]">No saved designs.</p>
-              ) : (
-                saved_designs.map((design) => (
-                  <div key={design.id} className="px-4 py-3 text-sm text-[#2D2515]">
-                    <div className="flex items-start gap-3">
-                      <div className="h-14 w-14 overflow-hidden rounded-lg border border-[#E2CCA1] bg-white">
-                        {design.product_image ? (
-                          <img loading="lazy" decoding="async" src={design.product_image} alt={design.name || "Saved design"} className="h-full w-full object-cover" />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-[10px] text-[#8A6D2B]">No image</div>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold">{pretty(design.name)}</p>
-                        <p className="mt-1 text-[#5F4D27]">Product: {pretty(design.product_name)}</p>
-                        <p className="mt-1 text-xs text-[#7B6A45]">
-                          Updated: {formatDate(design.updated_at)} • Created: {formatDate(design.created_at)}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => deleteDesign(design.id)}
-                          disabled={isSubmitting}
-                          className="mt-2 rounded-lg border border-[#E0C891] bg-[#FFF9EC] px-2.5 py-1 text-xs font-semibold text-[#8A6D2B] transition hover:bg-[#FFF2D7] disabled:opacity-60"
-                        >
-                          Delete design
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="mt-5 rounded-2xl border border-[#E5D4AF] bg-[#FFFEFA]">
-            <div className="border-b border-[#EDE0BF] px-4 py-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-[#8A6D2B]">
-                Orders
-              </h2>
-            </div>
-            <div className="divide-y divide-[#EDE0BF]">
-              {orders.length === 0 ? (
-                <p className="px-4 py-4 text-sm text-[#6B5A34]">No orders found.</p>
-              ) : (
-                orders.map((order) => (
-                  <div key={order.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm text-[#2D2515]">
-                    <p className="font-semibold">Order {pretty(order.order_number)}</p>
-                    {order.order_number ? (
-                      <Link
-                        href={`/orders/${order.order_number}`}
-                        className="rounded-lg border border-[#D7BE84] bg-[#FFFCF4] px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF]"
-                      >
-                        View order details
-                      </Link>
-                    ) : (
-                      <span className="text-xs text-[#7B6A45]">Order details unavailable</span>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="mt-5 rounded-2xl border border-[#E5D4AF] bg-[#FFFEFA]">
-            <div className="border-b border-[#EDE0BF] px-4 py-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-[#8A6D2B]">
-                Wishlist
-              </h2>
-            </div>
-            <div className="divide-y divide-[#EDE0BF]">
-              {wishlist_items.length === 0 ? (
-                <p className="px-4 py-4 text-sm text-[#6B5A34]">No wishlist items saved.</p>
-              ) : (
-                wishlist_items.map((item) => (
-                  <div key={item.id} className="px-4 py-3 text-sm text-[#2D2515]">
-                    <div className="flex items-start gap-3">
-                      <div className="h-14 w-14 overflow-hidden rounded-lg border border-[#E2CCA1] bg-white">
-                        {item.image ? (
-                          <img loading="lazy" decoding="async" src={item.image} alt={item.name || "Wishlist item"} className="h-full w-full object-cover" />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-[10px] text-[#8A6D2B]">No image</div>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold">{pretty(item.name)}</p>
-                        <p className="mt-1 text-[#5F4D27]">
-                          {pretty(item.brand)} {item.product_slug ? `• ${item.product_slug}` : ""}
-                        </p>
-                        <p className="mt-1 text-xs text-[#7B6A45]">
-                          Price: {formatPrice(item.price)} • Updated: {formatDate(item.updated_at)}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => deleteWishlistItem(item.id)}
-                          disabled={isSubmitting}
-                          className="mt-2 rounded-lg border border-[#E0C891] bg-[#FFF9EC] px-2.5 py-1 text-xs font-semibold text-[#8A6D2B] transition hover:bg-[#FFF2D7] disabled:opacity-60"
-                        >
-                          Delete item
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="mt-5 rounded-2xl border border-[#E5D4AF] bg-[#FFFEFA]">
-            <div className="border-b border-[#EDE0BF] px-4 py-3">
-              <button
-                type="button"
-                onClick={() => setShowOther((prev) => !prev)}
-                className="flex w-full items-center justify-between text-left"
-              >
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-[#8A6D2B]">
-                  Other
-                </h2>
-                <span className="text-xs font-semibold text-[#8A6D2B]">{showOther ? "Hide" : "Show"}</span>
-              </button>
-            </div>
-
-            {showOther ? (
-              <div className="divide-y divide-[#EDE0BF]">
-                {otherAttributeEntries.map(([key, value]) => (
-                  <div key={key} className="grid grid-cols-1 gap-1 px-4 py-2.5 md:grid-cols-[240px_1fr]">
-                    <p className="text-sm font-semibold text-[#5F4D27]">{key}</p>
-                    <p className="break-all text-sm text-[#2D2515]">{pretty(value)}</p>
-                  </div>
-                ))}
-              </div>
-            ) : null}
+            </Notice>
           </div>
         </div>
+      ) : null}
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] xl:items-start">
+        <Card title="Profile">
+          <div className="space-y-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+              <Avatar src={user.avatar_url} name={user.username || user.name} />
+              <div className="min-w-0 space-y-3">
+                <input
+                  type="file"
+                  aria-label="Choose a new profile photo"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => setSelectedAvatarFile(e.target.files?.[0] || null)}
+                  className="block w-full max-w-full text-sm text-admin-muted file:mr-3 file:h-10 file:cursor-pointer file:rounded-xl file:border file:border-solid file:border-admin-line-strong file:bg-white file:px-3.5 file:text-sm file:font-semibold file:text-admin-ink hover:file:bg-admin-sunken"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={uploadProfilePhoto} disabled={isSubmitting || !selectedAvatarFile}>
+                    Upload photo
+                  </Button>
+                  <Button variant="ghost" onClick={resetProfilePhoto} disabled={isSubmitting}>
+                    Reset to default picture
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+              <Field label="Username" htmlFor="profile-username">
+                <Input
+                  id="profile-username"
+                  value={profileForm.username}
+                  onChange={(e) => setProfileForm((prev) => ({ ...prev, username: e.target.value }))}
+                />
+              </Field>
+              <Field label="Name" htmlFor="profile-name">
+                <Input
+                  id="profile-name"
+                  value={profileForm.name}
+                  onChange={(e) => setProfileForm((prev) => ({ ...prev, name: e.target.value }))}
+                />
+              </Field>
+              <Field label="Phone" htmlFor="profile-phone">
+                <Input
+                  id="profile-phone"
+                  value={profileForm.phone}
+                  onChange={(e) => setProfileForm((prev) => ({ ...prev, phone: e.target.value }))}
+                />
+              </Field>
+              <Field label="Email" htmlFor="profile-email">
+                <Input
+                  id="profile-email"
+                  value={profileForm.email}
+                  onChange={(e) => setProfileForm((prev) => ({ ...prev, email: e.target.value }))}
+                />
+              </Field>
+            </div>
+
+            <Button variant="primary" size="md" onClick={saveProfile} disabled={isSubmitting}>
+              Save profile
+            </Button>
+          </div>
+        </Card>
+
+        <Card title="Account">
+          <dl className="divide-y divide-admin-line">
+            {accountFacts.map(([label, value]) => (
+              <div key={label} className="flex items-start justify-between gap-4 py-3 first:pt-0">
+                <dt className="shrink-0 text-sm text-admin-muted">{label}</dt>
+                <dd className="min-w-0 break-words text-right text-[15px]">{value}</dd>
+              </div>
+            ))}
+            <div className="flex items-start justify-between gap-4 py-3">
+              <dt className="shrink-0 text-sm text-admin-muted">Password</dt>
+              <dd className="text-[15px]">*****</dd>
+            </div>
+          </dl>
+          <Button full className="mt-3" onClick={sendPasswordReset} disabled={isSubmitting}>
+            Send password reset email
+          </Button>
+        </Card>
       </div>
-    </AuthenticatedLayout>
+
+      <Card title="Orders" padding="none" className="overflow-hidden">
+        {orders.length === 0 ? (
+          <div className="border-t border-admin-line">
+            <EmptyState compact title="No orders yet" />
+          </div>
+        ) : (
+          <ul className="divide-y divide-admin-line border-t border-admin-line">
+            {orders.map((order) => {
+              const itemCount = (order.items || []).reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+              const summary = (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-[15px] font-medium">Order {pretty(order.order_number)}</p>
+                    <p className="text-[13px] text-admin-muted">
+                      {formatDate(order.created_at)}
+                      {itemCount > 0 ? ` · ${itemCount} ${itemCount === 1 ? "item" : "items"}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row-reverse sm:items-center sm:gap-4">
+                    <span className="text-[15px] font-semibold tabular-nums">{formatPrice(order.total)}</span>
+                    <OrderStatus status={order.status} />
+                  </div>
+                </>
+              );
+
+              return (
+                <li key={order.id}>
+                  {order.order_number ? (
+                    <Link
+                      href={`/orders/${order.order_number}`}
+                      title="View order details"
+                      className="flex min-h-[68px] items-center gap-3 px-5 py-3 transition hover:bg-admin-canvas focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-admin-gold sm:px-6"
+                    >
+                      {summary}
+                      <ChevronRight className="h-4 w-4 shrink-0 text-admin-muted" />
+                    </Link>
+                  ) : (
+                    <div className="flex min-h-[68px] flex-wrap items-center gap-3 px-5 py-3 sm:px-6">
+                      {summary}
+                      <p className="w-full text-[13px] text-admin-muted">Order details unavailable</p>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+
+      <Card
+        title="Address book"
+        padding="none"
+        actions={<Button onClick={() => setShowAddAddressForm(true)}>Add address</Button>}
+      >
+        {addresses.length === 0 ? (
+          <div className="border-t border-admin-line">
+            <EmptyState compact title="No saved addresses" />
+          </div>
+        ) : (
+          <ul className="divide-y divide-admin-line border-t border-admin-line">
+            {addresses.map((address) => (
+              <li key={address.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 text-[15px] font-medium">
+                    <span className="break-words">
+                      {address.first_name} {address.last_name}
+                    </span>
+                    {address.label ? <Chip>{address.label}</Chip> : null}
+                    {address.is_default ? <Chip tone="gold">Default</Chip> : null}
+                  </p>
+                  <p className="mt-0.5 break-words text-sm text-admin-muted">
+                    {[address.address_line1, address.address_line2, address.city, address.county, address.postcode, address.country]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </p>
+                  {address.phone ? <p className="text-sm text-admin-muted">{address.phone}</p> : null}
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button onClick={() => setEditingAddressId(address.id)}>
+                    Edit
+                  </Button>
+                  <Button variant="dangerGhost" onClick={() => deleteAddress(address.id)} disabled={isSubmitting}>
+                    Delete
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card
+        title="Payment methods"
+        padding="none"
+        actions={<Button onClick={() => setShowAddPaymentForm(true)}>Add payment method</Button>}
+      >
+        {payment_methods.length === 0 ? (
+          <div className="border-t border-admin-line">
+            <EmptyState compact title="No saved payment methods" />
+          </div>
+        ) : (
+          <ul className="divide-y divide-admin-line border-t border-admin-line">
+            {payment_methods.map((method) => (
+              <li key={method.id} className="flex items-center justify-between gap-3 px-5 py-4 sm:px-6">
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 text-[15px] font-medium">
+                    <span>
+                      {method.provider_type === "card"
+                        ? `${capitalise(method.brand || "Card")} •••• ${method.last4 || "----"}`
+                        : providerName(method.provider_type || "card")}
+                    </span>
+                    {method.is_default ? <Chip tone="gold">Default</Chip> : null}
+                  </p>
+                  <p className="mt-0.5 break-words text-sm text-admin-muted">
+                    {method.provider_type === "card"
+                      ? `Expires ${String(method.exp_month || "--").padStart(2, "0")}/${method.exp_year || "----"}${
+                          method.cardholder_name ? ` · ${method.cardholder_name}` : ""
+                        }`
+                      : "Linked account"}
+                  </p>
+                </div>
+                <Button variant="dangerGhost" onClick={() => deletePaymentMethod(method.id)} disabled={isSubmitting}>
+                  Delete
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card title="Saved designs" padding="none">
+        {saved_designs.length === 0 ? (
+          <div className="border-t border-admin-line">
+            <EmptyState compact title="No saved designs" />
+          </div>
+        ) : (
+          <ul className="divide-y divide-admin-line border-t border-admin-line">
+            {saved_designs.map((design) => (
+              <li key={design.id} className="flex items-center gap-3.5 px-5 py-4 sm:px-6">
+                <Thumb src={design.product_image} alt={design.name || "Saved design"} />
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-[15px] font-medium">{pretty(design.name)}</p>
+                  <p className="break-words text-sm text-admin-body">Product: {pretty(design.product_name)}</p>
+                  <p className="text-[13px] text-admin-muted">
+                    Updated {formatDate(design.updated_at)} · Created {formatDate(design.created_at)}
+                  </p>
+                </div>
+                <Button variant="dangerGhost" onClick={() => deleteDesign(design.id)} disabled={isSubmitting}>
+                  Delete
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card title="Wishlist" padding="none">
+        {wishlist_items.length === 0 ? (
+          <div className="border-t border-admin-line">
+            <EmptyState compact title="Nothing on the wishlist" />
+          </div>
+        ) : (
+          <ul className="divide-y divide-admin-line border-t border-admin-line">
+            {wishlist_items.map((item) => (
+              <li key={item.id} className="flex items-center gap-3.5 px-5 py-4 sm:px-6">
+                <Thumb src={item.image} alt={item.name || "Wishlist item"} />
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-[15px] font-medium">{pretty(item.name)}</p>
+                  <p className="break-words text-sm text-admin-body">
+                    {pretty(item.brand)} {item.product_slug ? `· ${item.product_slug}` : ""}
+                  </p>
+                  <p className="text-[13px] text-admin-muted">
+                    {formatPrice(item.price)} · Updated {formatDate(item.updated_at)}
+                  </p>
+                </div>
+                <Button variant="dangerGhost" onClick={() => deleteWishlistItem(item.id)} disabled={isSubmitting}>
+                  Delete
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card padding="none" className="overflow-hidden">
+        <button
+          type="button"
+          aria-expanded={showOther}
+          onClick={() => setShowOther((prev) => !prev)}
+          className="flex min-h-[60px] w-full items-center justify-between gap-3 px-5 text-left transition hover:bg-admin-canvas sm:px-6"
+        >
+          <span className="text-[17px] font-semibold">Other</span>
+          <span className="inline-flex items-center gap-1.5 text-sm text-admin-muted">
+            {showOther ? "Hide" : "Show"}
+            <ChevronDown className={`h-4 w-4 transition-transform ${showOther ? "rotate-180" : ""}`} />
+          </span>
+        </button>
+        {showOther ? (
+          <dl className="divide-y divide-admin-line border-t border-admin-line">
+            {otherAttributeEntries.map(([key, value]) => (
+              <div key={key} className="grid grid-cols-[minmax(0,1fr)] gap-1 px-5 py-3 sm:px-6 md:grid-cols-[240px_minmax(0,1fr)]">
+                <dt className="break-words text-sm text-admin-muted">{capitalise(key.replace(/_/g, " "))}</dt>
+                <dd className="break-all text-sm">{pretty(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+      </Card>
+
+      <div className="flex flex-col gap-3 border-t border-admin-line pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-[15px] font-semibold">Delete account</h2>
+          <p className="text-sm text-admin-muted">Removes this customer permanently.</p>
+        </div>
+        <Button variant="dangerGhost" onClick={deleteAccount} disabled={isSubmitting}>
+          Delete account
+        </Button>
+      </div>
+
+      {/* The wrapper keeps page spacing from nudging the full-screen windows down. */}
+      <div className="!mt-0">
+        <Dialog
+          open={adminAction !== null}
+          onClose={() => setAdminAction(null)}
+          title={actionTitle}
+          description={`To ${displayName}`}
+          footer={
+            <>
+              <Button variant="ghost" onClick={cancelAction}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={submitAdminAction} loading={isSubmitting}>
+                {adminAction === "warning" ? "Issue warning" : adminAction === "email" ? "Send email" : "Send message"}
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            {adminAction === "email" ? (
+              <Field label="Subject" htmlFor="action-subject">
+                <Input id="action-subject" value={adminActionSubject} onChange={(e) => setAdminActionSubject(e.target.value)} />
+              </Field>
+            ) : null}
+            <Field label="Message" htmlFor="action-message">
+              <Textarea id="action-message" rows={6} value={adminActionMessage} onChange={(e) => setAdminActionMessage(e.target.value)} />
+            </Field>
+          </div>
+        </Dialog>
+
+        <Dialog
+          open={showAddAddressForm}
+          onClose={() => setShowAddAddressForm(false)}
+          title="Add address"
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setShowAddAddressForm(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={addAddress} disabled={isSubmitting}>
+                Add address
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-5">
+            <AddressFields
+              idPrefix="new-address"
+              markRequired
+              value={newAddressForm}
+              onChange={(key, next) => setNewAddressForm((prev) => ({ ...prev, [key]: next }))}
+            />
+            <Toggle
+              label="Set as default"
+              checked={newAddressForm.is_default}
+              onChange={(next) => setNewAddressForm((prev) => ({ ...prev, is_default: next }))}
+            />
+          </div>
+        </Dialog>
+
+        <Dialog
+          open={editingAddress !== null}
+          onClose={cancelAddressEdit}
+          title="Edit address"
+          footer={
+            <>
+              <Button variant="ghost" onClick={cancelAddressEdit}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={() => editingAddress && saveAddress(editingAddress.id)} disabled={isSubmitting}>
+                Save changes
+              </Button>
+            </>
+          }
+        >
+          {editingAddress ? (
+            <AddressFields
+              idPrefix="edit-address"
+              value={editingAddress}
+              onChange={(key, next) =>
+                setAddressesForm((prev) => prev.map((item) => (item.id === editingAddress.id ? { ...item, [key]: next } : item)))
+              }
+            />
+          ) : null}
+        </Dialog>
+
+        <Dialog
+          open={showAddPaymentForm}
+          onClose={() => setShowAddPaymentForm(false)}
+          title="Add payment method"
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setShowAddPaymentForm(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={addPaymentMethod} disabled={isSubmitting}>
+                Add payment method
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-5">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+              <Field label="Type" htmlFor="payment-type">
+                <Select
+                  id="payment-type"
+                  value={newPaymentForm.provider_type}
+                  onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, provider_type: e.target.value }))}
+                >
+                  <option value="card">Card</option>
+                  <option value="paypal">PayPal</option>
+                  <option value="klarna">Klarna</option>
+                </Select>
+              </Field>
+              <Field label="Brand or label" htmlFor="payment-brand">
+                <Input
+                  id="payment-brand"
+                  value={newPaymentForm.brand}
+                  onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, brand: e.target.value }))}
+                />
+              </Field>
+              <Field label="Last 4 digits (cards)" htmlFor="payment-last4">
+                <Input
+                  id="payment-last4"
+                  inputMode="numeric"
+                  value={newPaymentForm.last4}
+                  onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, last4: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                />
+              </Field>
+              <Field label="Cardholder name" htmlFor="payment-holder">
+                <Input
+                  id="payment-holder"
+                  value={newPaymentForm.cardholder_name}
+                  onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, cardholder_name: e.target.value }))}
+                />
+              </Field>
+              <Field label="Expiry month" htmlFor="payment-month">
+                <Input
+                  id="payment-month"
+                  inputMode="numeric"
+                  value={newPaymentForm.exp_month}
+                  onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, exp_month: e.target.value.replace(/\D/g, "").slice(0, 2) }))}
+                />
+              </Field>
+              <Field label="Expiry year" htmlFor="payment-year">
+                <Input
+                  id="payment-year"
+                  inputMode="numeric"
+                  value={newPaymentForm.exp_year}
+                  onChange={(e) => setNewPaymentForm((prev) => ({ ...prev, exp_year: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                />
+              </Field>
+            </div>
+            <Toggle
+              label="Set as default"
+              checked={newPaymentForm.is_default}
+              onChange={(next) => setNewPaymentForm((prev) => ({ ...prev, is_default: next }))}
+            />
+          </div>
+        </Dialog>
+      </div>
+    </AdminPage>
   );
 }

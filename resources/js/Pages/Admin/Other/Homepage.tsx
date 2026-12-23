@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@inertiajs/react";
 import { toast } from "react-toastify";
-import { ImagePlus, LayoutPanelTop, Search, Sparkles, Star } from "lucide-react";
+import { ImagePlus, LayoutPanelTop, Plus, Sparkles, Star, Trash2, X } from "lucide-react";
 import {
   AdminPage,
   Button,
@@ -9,15 +9,17 @@ import {
   Chip,
   EmptyState,
   Field,
+  IconButton,
   Input,
   Notice,
-  PlusMinusButton,
   SaveBar,
+  SearchInput,
   SegmentedTabs,
   Select,
+  Textarea,
   adminFetch,
+  buttonClass,
   formatMoney,
-  inputClass,
 } from "@/Components/Admin/ui";
 import SortableList, { DragHandle } from "@/Components/Admin/SortableList";
 
@@ -97,7 +99,7 @@ const initialTab = (): Tab => {
   return tab === "featured" || tab === "premade" ? tab : "categories";
 };
 
-const CIRCLE_RING = "rounded-full bg-gradient-to-br from-[#9C7C19] via-[#D4AF37] to-[#7A5C12] p-[2px]";
+const quietRemoveClass = "!border-transparent !text-admin-muted hover:!bg-admin-danger-tint hover:!text-admin-danger";
 
 export default function Homepage({ frontPage, homepageCategories, products, categoryLinks, maxCategories }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -325,16 +327,12 @@ export default function Homepage({ frontPage, homepageCategories, products, cate
 
   return (
     <AdminPage
-      eyebrow="Other / Homepage"
       title="Homepage"
-      description="Choose the category circles under the hero, and which products appear in the Featured and Pre-Made rails. Drag to reorder, use + and − to add or remove."
+      description="The category circles and products on your homepage."
       backHref="/admin/other"
-      backLabel="Back to Other"
+      backLabel="Settings"
       actions={
-        <Link
-          href="/"
-          className="inline-flex h-9 items-center rounded-xl border border-[#DCCFB4] bg-white px-3 text-sm font-semibold text-[#4E3F1F] transition hover:border-[#C6A75E]"
-        >
+        <Link href="/" className={buttonClass("secondary", "md")}>
           View homepage
         </Link>
       }
@@ -343,9 +341,9 @@ export default function Homepage({ frontPage, homepageCategories, products, cate
         value={tab}
         onChange={setTab}
         tabs={[
-          { key: "categories", label: "Category Circles", count: categories.length, icon: <LayoutPanelTop className="h-4 w-4" /> },
-          { key: "featured", label: "Featured Products", count: featuredIds.length, icon: <Star className="h-4 w-4" /> },
-          { key: "premade", label: "Pre-Made Designs", count: premadeIds.length, icon: <Sparkles className="h-4 w-4" /> },
+          { key: "categories", label: "Category circles", count: categories.length },
+          { key: "featured", label: "Featured products", count: featuredIds.length },
+          { key: "premade", label: "Pre-made designs", count: premadeIds.length },
         ]}
       />
 
@@ -353,26 +351,25 @@ export default function Homepage({ frontPage, homepageCategories, products, cate
 
       {tab === "categories" ? (
         <>
-          <Card tone="muted" padding="sm">
-            <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.16em] text-[#8A6D2B]">Live preview</p>
+          <Card title="Preview">
             {categories.length === 0 ? (
-              <p className="text-sm text-[#7A6640]">No categories yet.</p>
+              <p className="text-sm text-admin-muted">No categories yet.</p>
             ) : (
               <div className="flex gap-5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {categories.map((c) => (
                   <div key={c.key} className="flex w-20 shrink-0 flex-col items-center">
-                    <div className={CIRCLE_RING}>
-                      <div className="h-16 w-16 overflow-hidden rounded-full bg-white">
+                    <div className="h-[72px] w-[72px] rounded-full border-2 border-admin-gold p-0.5">
+                      <div className="h-full w-full overflow-hidden rounded-full bg-admin-sunken">
                         {c.preview ? (
                           <img src={c.preview} alt="" className="h-full w-full object-cover" />
                         ) : (
-                          <div className="flex h-full w-full items-center justify-center text-[#C6A75E]">
+                          <div className="flex h-full w-full items-center justify-center text-admin-muted">
                             <ImagePlus className="h-5 w-5" />
                           </div>
                         )}
                       </div>
                     </div>
-                    <span className="mt-2 w-full truncate text-center text-[11px] font-semibold text-[#C9A227]">
+                    <span className="mt-2 w-full truncate text-center text-[13px] font-medium text-admin-accent">
                       {c.name.trim() || "Untitled"}
                     </span>
                   </div>
@@ -383,87 +380,81 @@ export default function Homepage({ frontPage, homepageCategories, products, cate
 
           <Card
             title="Category circles"
-            description={`Shown just below the hero on the homepage. Up to ${maxCategories}.`}
+            description={`Shown under the main banner. Up to ${maxCategories}.`}
             actions={
-              <Button variant="primary" onClick={addCategory} disabled={categories.length >= maxCategories} icon={<span className="text-base leading-none">+</span>}>
+              <Button onClick={addCategory} disabled={categories.length >= maxCategories} icon={<Plus className="h-4 w-4" />}>
                 Add category
               </Button>
             }
+            padding="none"
           >
             {categories.length === 0 ? (
-              <EmptyState
-                icon={<LayoutPanelTop className="h-5 w-5" />}
-                title="No category circles"
-                description="Add a category to show a circular shortcut on the homepage."
-                action={<Button variant="gold" onClick={addCategory}>+ Add category</Button>}
-              />
+              <div className="border-t border-admin-line">
+                <EmptyState
+                  icon={<LayoutPanelTop className="h-5 w-5" />}
+                  title="No category circles"
+                  description="Add a category to show a circular shortcut on the homepage."
+                  action={<Button onClick={addCategory}>Add category</Button>}
+                />
+              </div>
             ) : (
               <SortableList
+                className="!space-y-0 divide-y divide-admin-line border-t border-admin-line"
                 items={categories}
                 getKey={(c) => c.key}
                 onReorder={(next) => {
                   setCategories(next);
                   setCategoriesDirty(true);
                 }}
-                layout="grid"
-                className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
-                renderItem={(c, { index, dragHandleProps }) => {
+                renderItem={(c, { dragHandleProps }) => {
                   const selectValue = c.href === "" ? "" : isKnownLink(c.href) ? c.href : CUSTOM_LINK;
                   return (
-                    <div className="flex h-full flex-col rounded-2xl border border-[#EBE2CF] bg-[#FFFDF8] p-4">
-                      <div className="flex items-start gap-3">
-                        <DragHandle handleProps={dragHandleProps} />
-                        <div className="flex flex-1 items-start gap-3">
-                          <button
-                            type="button"
-                            onClick={() => fileInputs.current[c.key]?.click()}
-                            className={`${CIRCLE_RING} group shrink-0`}
-                            title="Replace image"
-                          >
-                            <div className="relative h-20 w-20 overflow-hidden rounded-full bg-white">
-                              {c.preview ? (
-                                <img src={c.preview} alt="" className="h-full w-full object-cover transition group-hover:scale-105" />
-                              ) : (
-                                <div className="flex h-full w-full items-center justify-center text-[#C6A75E]">
-                                  <ImagePlus className="h-6 w-6" />
-                                </div>
-                              )}
-                              <span className="absolute inset-0 flex items-end justify-center bg-gradient-to-t from-black/50 to-transparent pb-1 text-[9px] font-bold uppercase tracking-wider text-white opacity-0 transition group-hover:opacity-100">
-                                Replace
-                              </span>
-                            </div>
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#A38A4F]">Circle {index + 1}</p>
-                            <input
-                              ref={(node) => {
-                                fileInputs.current[c.key] = node;
-                              }}
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={(event) => pickImage(c.key, event.target.files?.[0] ?? null)}
-                            />
-                            <Button size="xs" className="mt-1" onClick={() => fileInputs.current[c.key]?.click()} icon={<ImagePlus className="h-3.5 w-3.5" />}>
-                              {c.preview ? "Replace image" : "Upload image"}
-                            </Button>
-                            {c.file ? <p className="mt-1 truncate text-[11px] text-[#8F8060]">{c.file.name}</p> : null}
-                          </div>
-                        </div>
-                        <PlusMinusButton mode="remove" label={`Remove ${c.name || "category"}`} onClick={() => removeCategory(c.key)} size="sm" />
+                    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-4 px-3 py-5 sm:grid-cols-[auto_auto_minmax(0,1fr)_auto] sm:items-start sm:gap-x-4 sm:px-4">
+                      <DragHandle handleProps={dragHandleProps} className="sm:mt-6" />
+
+                      <div className="flex min-w-0 items-center gap-2 sm:w-24 sm:flex-col">
+                        <button
+                          type="button"
+                          onClick={() => fileInputs.current[c.key]?.click()}
+                          className="h-16 w-16 shrink-0 overflow-hidden rounded-full border border-admin-line-strong bg-admin-sunken transition hover:border-admin-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-admin-gold"
+                          title="Replace image"
+                          aria-label={`Replace image for ${c.name || "category"}`}
+                        >
+                          {c.preview ? (
+                            <img src={c.preview} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            <span className="flex h-full w-full items-center justify-center text-admin-muted">
+                              <ImagePlus className="h-6 w-6" />
+                            </span>
+                          )}
+                        </button>
+                        <input
+                          ref={(node) => {
+                            fileInputs.current[c.key] = node;
+                          }}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(event) => pickImage(c.key, event.target.files?.[0] ?? null)}
+                        />
+                        <Button variant="ghost" onClick={() => fileInputs.current[c.key]?.click()}>
+                          {c.preview ? "Replace" : "Upload"}
+                        </Button>
                       </div>
 
-                      <div className="mt-4 space-y-3">
-                        <Field label="Name">
+                      <div className="order-last col-span-3 grid min-w-0 gap-3 sm:order-none sm:col-span-1 sm:grid-cols-2">
+                        <Field label="Name" htmlFor={`${c.key}-name`} className="min-w-0">
                           <Input
+                            id={`${c.key}-name`}
                             value={c.name}
                             placeholder="e.g. T-Shirts"
                             maxLength={60}
                             onChange={(event) => updateCategory(c.key, { name: event.target.value })}
                           />
                         </Field>
-                        <Field label="Links to">
+                        <Field label="Links to" htmlFor={`${c.key}-link`} className="min-w-0">
                           <Select
+                            id={`${c.key}-link`}
                             value={selectValue}
                             onChange={(event) => {
                               const value = event.target.value;
@@ -486,11 +477,18 @@ export default function Homepage({ frontPage, homepageCategories, products, cate
                         {selectValue === CUSTOM_LINK ? (
                           <Input
                             value={c.href}
+                            aria-label={`Custom link for ${c.name || "category"}`}
                             placeholder="/category/your-slug or https://…"
                             onChange={(event) => updateCategory(c.key, { href: event.target.value })}
+                            className="sm:col-span-2"
                           />
                         ) : null}
+                        {c.file ? <p className="truncate text-[13px] text-admin-muted sm:col-span-2">New image: {c.file.name}</p> : null}
                       </div>
+
+                      <IconButton label={`Remove ${c.name || "category"}`} onClick={() => removeCategory(c.key)} className={`${quietRemoveClass} sm:mt-6`}>
+                        <Trash2 className="h-4 w-4" />
+                      </IconButton>
                     </div>
                   );
                 }}
@@ -499,55 +497,60 @@ export default function Homepage({ frontPage, homepageCategories, products, cate
           </Card>
         </>
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-          <Card
-            title={activeWhich === "featured" ? "On the homepage · Featured" : "On the homepage · Pre-Made"}
-            description="Drag to change the order customers see. Press − to remove."
-            actions={<Chip tone="gold">{selectedProducts.length} selected</Chip>}
-          >
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
+          <Card title="On the homepage" description="Drag to change the order customers see." padding="none" className="min-w-0">
             {selectedProducts.length === 0 ? (
-              <EmptyState
-                compact
-                icon={activeWhich === "featured" ? <Star className="h-5 w-5" /> : <Sparkles className="h-5 w-5" />}
-                title="Nothing selected yet"
-                description="Use the + buttons in the product library to add products here."
-              />
+              <div className="border-t border-admin-line">
+                <EmptyState
+                  compact
+                  icon={activeWhich === "featured" ? <Star className="h-5 w-5" /> : <Sparkles className="h-5 w-5" />}
+                  title="Nothing selected yet"
+                  description="Press Add in the product list to put products here."
+                />
+              </div>
             ) : (
               <SortableList
+                className="!space-y-0 divide-y divide-admin-line border-t border-admin-line"
                 items={selectedProducts}
                 getKey={(p) => p.id}
                 onReorder={(next) => setListFor(activeWhich)(next.map((p) => p.id))}
                 renderItem={(p, { dragHandleProps }) => (
-                  <div className="rounded-2xl border border-[#EBE2CF] bg-white p-3">
+                  <div className="px-3 py-3 sm:px-4">
                     <div className="flex items-center gap-3">
                       <DragHandle handleProps={dragHandleProps} />
-                      <img src={p.image_url} alt={p.name} className="h-14 w-14 shrink-0 rounded-xl border border-[#EFE6D3] object-cover" />
+                      <img src={p.image_url} alt={p.name} className="h-14 w-14 shrink-0 rounded-xl bg-admin-sunken object-cover" />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-[#1F1A13]">{p.name}</p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#7A6640]">
+                        <p className="truncate text-[15px] font-medium text-admin-ink">{p.name}</p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-admin-muted">
                           <span>{formatMoney(p.price)}</span>
                           {p.is_premade_design ? <Chip tone="gold">Pre-made</Chip> : null}
-                          <Link href={`/product/${encodeURIComponent(p.slug)}?product_mode=1`} className="font-semibold text-[#8A6D2B] underline-offset-2 hover:underline">
+                          <Link
+                            href={`/product/${encodeURIComponent(p.slug)}?product_mode=1`}
+                            className="inline-flex min-h-[32px] items-center font-semibold text-admin-accent underline-offset-2 hover:underline"
+                          >
                             Edit
                           </Link>
                         </div>
                       </div>
-                      <PlusMinusButton mode="remove" label={`Remove ${p.name}`} onClick={() => removeProduct(activeWhich, p.id)} />
+                      <IconButton label={`Remove ${p.name}`} onClick={() => removeProduct(activeWhich, p.id)} className={quietRemoveClass}>
+                        <X className="h-4 w-4" />
+                      </IconButton>
                     </div>
                     {activeWhich === "premade" ? (
-                      <div className="mt-3 rounded-xl border border-[#EFE6D3] bg-[#FFFBF1] p-3">
-                        <div className="flex items-center justify-between">
-                          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7A5C1E]">Card quote</p>
-                          <span className="text-[10px] text-[#8F8060]">{(premadeQuotes[String(p.id)] || "").length}/220</span>
-                        </div>
-                        <textarea
+                      <div className="mt-2 pb-1 pl-10">
+                        <label htmlFor={`quote-${p.id}`} className="flex items-center justify-between gap-2 text-[13px] text-admin-muted">
+                          <span>Line under this design</span>
+                          <span>{(premadeQuotes[String(p.id)] || "").length}/220</span>
+                        </label>
+                        <Textarea
+                          id={`quote-${p.id}`}
                           value={premadeQuotes[String(p.id)] || ""}
                           maxLength={220}
                           placeholder="Short line shown under this design on the homepage…"
                           onChange={(event) =>
                             setPremadeQuotes((prev) => ({ ...prev, [String(p.id)]: event.target.value.slice(0, 220) }))
                           }
-                          className={`${inputClass} mt-1.5 h-16 resize-none text-xs`}
+                          className="mt-1 !min-h-[76px]"
                         />
                       </div>
                     ) : null}
@@ -558,60 +561,53 @@ export default function Homepage({ frontPage, homepageCategories, products, cate
           </Card>
 
           <Card
-            title={activeWhich === "featured" ? "Product library" : "Pre-made library"}
-            description="Press + to add a product to the homepage."
-            actions={
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A38A4F]" />
-                <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products…" className="pl-9" />
-              </div>
-            }
+            title={activeWhich === "featured" ? "All products" : "Pre-made designs"}
+            description="Add products to your homepage."
+            padding="none"
+            className="min-w-0 overflow-hidden"
           >
+            <div className="border-t border-admin-line px-4 py-3 sm:px-6">
+              <SearchInput aria-label="Search products" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products…" />
+            </div>
             {library.length === 0 ? (
-              <EmptyState
-                compact
-                title={activeWhich === "premade" ? "No pre-made products yet" : "No products found"}
-                description={
-                  activeWhich === "premade"
-                    ? "Mark a product as a pre-made design in Product Edit Mode and it will appear here."
-                    : "Try a different search."
-                }
-              />
+              <div className="border-t border-admin-line">
+                <EmptyState
+                  compact
+                  title={activeWhich === "premade" ? "No pre-made products yet" : "No products found"}
+                  description={
+                    activeWhich === "premade"
+                      ? "Mark a product as a pre-made design when editing it and it will appear here."
+                      : "Try a different search."
+                  }
+                />
+              </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              <ul className="max-h-[600px] divide-y divide-admin-line overflow-y-auto border-t border-admin-line">
                 {library.map((p) => {
                   const added = selectedIds.includes(p.id);
                   return (
-                    <div
-                      key={p.id}
-                      className={`relative rounded-2xl border p-2.5 transition ${
-                        added ? "border-[#BFE3C6] bg-[#F5FBF6]" : "border-[#EBE2CF] bg-white hover:border-[#C6A75E]"
-                      }`}
-                    >
-                      <div className="relative">
-                        <img src={p.image_url} alt={p.name} className="h-24 w-full rounded-xl object-cover" />
-                        {p.is_premade_design ? (
-                          <span className="absolute left-1.5 top-1.5 rounded-full bg-[#C6A75E] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
-                            Pre-made
-                          </span>
-                        ) : null}
-                        <div className="absolute -bottom-2 -right-1">
-                          <PlusMinusButton
-                            mode={added ? "remove" : "add"}
-                            label={added ? `Remove ${p.name}` : `Add ${p.name}`}
-                            onClick={() => (added ? removeProduct(activeWhich, p.id) : addProduct(activeWhich, p.id))}
-                          />
+                    <li key={p.id} className={`flex items-center gap-3 px-4 py-3 sm:px-6 ${added ? "bg-admin-canvas" : ""}`}>
+                      <img src={p.image_url} alt={p.name} className="h-14 w-14 shrink-0 rounded-xl bg-admin-sunken object-cover" />
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-[15px] font-medium leading-snug text-admin-ink">{p.name}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-admin-muted">
+                          <span>{formatMoney(p.price)}</span>
+                          {p.is_premade_design ? <Chip tone="gold">Pre-made</Chip> : null}
+                          {added ? <Chip tone="success">Added</Chip> : null}
                         </div>
                       </div>
-                      <p className="mt-3 line-clamp-2 text-xs font-semibold leading-tight text-[#1F1A13]">{p.name}</p>
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <p className="text-[11px] text-[#7A6640]">{formatMoney(p.price)}</p>
-                        {added ? <Chip tone="success">Added</Chip> : null}
-                      </div>
-                    </div>
+                      <Button
+                        variant={added ? "ghost" : "secondary"}
+                        size="sm"
+                        aria-label={added ? `Remove ${p.name}` : `Add ${p.name}`}
+                        onClick={() => (added ? removeProduct(activeWhich, p.id) : addProduct(activeWhich, p.id))}
+                      >
+                        {added ? "Remove" : "Add"}
+                      </Button>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             )}
           </Card>
         </div>

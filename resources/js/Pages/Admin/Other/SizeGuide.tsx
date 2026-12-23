@@ -1,10 +1,22 @@
 import React, { useMemo, useState } from "react";
 import { toast } from "react-toastify";
-import { Plus, Trash2 } from "lucide-react";
-import { AdminPage, Button, Card, Input, Notice, PlusMinusButton, SaveBar, Select, adminFetch, inputClass } from "@/Components/Admin/ui";
+import { Plus, Ruler, Trash2, X } from "lucide-react";
+import {
+  AdminPage,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  Input,
+  Notice,
+  SaveBar,
+  SegmentedTabs,
+  adminFetch,
+  inputClass,
+} from "@/Components/Admin/ui";
 
 /*
- * Measurements — one dropdown, one table.
+ * Measurements — one tab per table.
  *
  *   Pick the table you want (Men, Women, Kids, Bags, or one you added), edit it,
  *   save. Product pages pick the right table automatically from its name.
@@ -89,6 +101,9 @@ const keywordsFromName = (label: string) => {
   });
   return Array.from(out);
 };
+
+const quietRemoveClass =
+  "inline-flex shrink-0 items-center justify-center rounded-lg text-admin-muted transition hover:bg-admin-danger-tint hover:text-admin-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-admin-gold";
 
 export default function SizeGuide({ sizeGuide }: Props) {
   const [groups, setGroups] = useState<Group[]>(() => withIds(sizeGuide.groups));
@@ -200,83 +215,81 @@ export default function SizeGuide({ sizeGuide }: Props) {
 
   return (
     <AdminPage
-      eyebrow="Other / Measurements"
       title="Measurements"
-      description="Choose a table, edit it, save. Products use the table that matches their type."
+      description="The size tables customers see on product pages."
       backHref="/admin/other"
-      backLabel="Back to Other"
+      backLabel="Settings"
+      actions={
+        <Button size="md" icon={<Plus className="h-4 w-4" />} onClick={addTable}>
+          New table
+        </Button>
+      }
     >
       {error ? <Notice tone="error">{error}</Notice> : null}
 
-      <Card>
-        {/* Which table --------------------------------------------------- */}
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="block min-w-[240px] flex-1">
-            <span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.1em] text-[#6B5A34]">Which table?</span>
-            <Select
-              value={active?._id ?? ""}
-              onChange={(event) => {
-                setActiveId(event.target.value);
-                setConfirmDelete(false);
-              }}
-              className="h-12 text-base font-bold"
-            >
-              {groups.map((group) => (
-                <option key={group._id} value={group._id}>
-                  {group.label || "New table (unnamed)"}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <Button variant="primary" size="md" icon={<Plus className="h-4 w-4" />} onClick={addTable}>
-            New table
-          </Button>
-          {active && !active.is_default ? (
-            <Button variant={confirmDelete ? "danger" : "dangerGhost"} size="md" icon={<Trash2 className="h-4 w-4" />} onClick={deleteTable} onBlur={() => setConfirmDelete(false)}>
-              {confirmDelete ? "Delete this table?" : "Delete table"}
-            </Button>
-          ) : null}
-        </div>
+      {active ? (
+        <>
+          <SegmentedTabs
+            value={active._id}
+            onChange={(id) => {
+              setActiveId(id);
+              setConfirmDelete(false);
+            }}
+            tabs={groups.map((group) => ({ key: group._id, label: group.label || "New table" }))}
+          />
 
-        {active ? (
-          <>
-            {/* Name -------------------------------------------------------- */}
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.1em] text-[#6B5A34]">Table name</span>
+          <Card>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Table name" htmlFor="table-name" className="min-w-0">
                 <Input
+                  id="table-name"
                   value={active.label}
                   onChange={(event) => update((group) => ({ ...group, label: event.target.value }))}
                   placeholder="e.g. Men's shirts"
                   autoFocus={!active.label}
                 />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.1em] text-[#6B5A34]">Title customers see (optional)</span>
-                <Input value={active.heading} onChange={(event) => update((group) => ({ ...group, heading: event.target.value }))} placeholder={`${active.label || "Men's shirts"} size guide`} />
-              </label>
+              </Field>
+              <Field label="Title customers see" htmlFor="table-heading" hint="Optional" className="min-w-0">
+                <Input
+                  id="table-heading"
+                  value={active.heading}
+                  onChange={(event) => update((group) => ({ ...group, heading: event.target.value }))}
+                  placeholder={`${active.label || "Men's shirts"} size guide`}
+                />
+              </Field>
             </div>
+          </Card>
 
-            {/* The table --------------------------------------------------- */}
-            <div className="mt-5 overflow-x-auto rounded-2xl border border-[#EBE2CF] bg-[#FFFDF8] p-3">
-              <table className="w-full min-w-[520px] border-separate border-spacing-1.5">
+          <Card title="Sizes" description="Press Enter in the last box to start a new row." padding="none">
+            <div className="relative overflow-x-auto px-3 sm:px-4">
+              <table className="w-full border-separate border-spacing-x-1 border-spacing-y-2">
                 <thead>
                   <tr>
                     {active.columns.map((column, index) => (
-                      <th key={index} className="text-left">
-                        <div className="flex items-center gap-1">
+                      <th key={index} className="text-left font-normal">
+                        <div className="relative min-w-[8.5rem]">
                           <input
                             value={column.label}
                             onChange={(event) => setHeading(index, event.target.value)}
-                            className={`${inputClass} h-10 bg-[#F6EFDF] py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#6B5A34]`}
+                            className={`${inputClass} !bg-admin-sunken font-semibold ${active.columns.length > 1 ? "pr-11" : ""}`}
                             aria-label={`Column ${index + 1} heading`}
                           />
-                          {active.columns.length > 1 ? <PlusMinusButton mode="remove" size="sm" label="Remove column" onClick={() => removeColumn(index)} /> : null}
+                          {active.columns.length > 1 ? (
+                            <button
+                              type="button"
+                              aria-label={`Remove column ${column.label}`}
+                              title="Remove column"
+                              onClick={() => removeColumn(index)}
+                              className={`${quietRemoveClass} absolute right-1 top-1/2 h-9 w-9 -translate-y-1/2`}
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          ) : null}
                         </div>
                       </th>
                     ))}
-                    <th className="w-12 text-left">
-                      <PlusMinusButton mode="add" size="sm" label="Add column" onClick={addColumn} />
+                    <th className="w-10">
+                      <span className="sr-only">Remove row</span>
                     </th>
                   </tr>
                 </thead>
@@ -286,6 +299,7 @@ export default function SizeGuide({ sizeGuide }: Props) {
                       {active.columns.map((column, colIndex) => (
                         <td key={colIndex}>
                           <input
+                            size={8}
                             value={row[column.key] ?? ""}
                             onChange={(event) => setCell(rowIndex, column.key, event.target.value)}
                             onKeyDown={(event) => {
@@ -294,28 +308,53 @@ export default function SizeGuide({ sizeGuide }: Props) {
                                 addRow();
                               }
                             }}
-                            className={`${inputClass} h-11 py-1.5 ${colIndex === 0 ? "font-semibold" : ""}`}
+                            className={`${inputClass} ${colIndex === 0 ? "font-semibold" : ""}`}
                             aria-label={`${column.label} row ${rowIndex + 1}`}
                           />
                         </td>
                       ))}
                       <td>
-                        <PlusMinusButton mode="remove" size="sm" label={`Remove row ${rowIndex + 1}`} onClick={() => removeRow(rowIndex)} />
+                        <button
+                          type="button"
+                          aria-label={`Remove row ${rowIndex + 1}`}
+                          title="Remove row"
+                          onClick={() => removeRow(rowIndex)}
+                          className={`${quietRemoveClass} h-10 w-10`}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <Button size="sm" icon={<Plus className="h-3.5 w-3.5" />} onClick={addRow} className="mt-2">
+            </div>
+            <div className="flex flex-wrap gap-2 border-t border-admin-line px-5 py-4 sm:px-6">
+              <Button icon={<Plus className="h-4 w-4" />} onClick={addRow}>
                 Add row
               </Button>
+              <Button icon={<Plus className="h-4 w-4" />} onClick={addColumn}>
+                Add column
+              </Button>
             </div>
-            <p className="mt-3 text-xs text-[#8F8060]">Tip: press Enter in the last cell to start a new row. Use + and − to add or remove columns and rows.</p>
-          </>
-        ) : (
-          <Notice className="mt-4">No tables yet. Press "New table" to add one.</Notice>
-        )}
-      </Card>
+          </Card>
+
+          {!active.is_default ? (
+            <Button
+              variant={confirmDelete ? "danger" : "dangerGhost"}
+              icon={<Trash2 className="h-4 w-4" />}
+              onClick={deleteTable}
+              onBlur={() => setConfirmDelete(false)}
+            >
+              {confirmDelete ? "Delete this table?" : "Delete table"}
+            </Button>
+          ) : null}
+        </>
+      ) : (
+        <Card>
+          <EmptyState icon={<Ruler className="h-5 w-5" />} title="No tables yet" description='Press "New table" to add one.' />
+        </Card>
+      )}
 
       <SaveBar dirty={dirty} saving={saving} onSave={save} onDiscard={discard} label="Save measurements" note="Applies to product pages as soon as you save." />
     </AdminPage>

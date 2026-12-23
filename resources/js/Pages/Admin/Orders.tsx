@@ -1,32 +1,43 @@
 import { Link } from "@inertiajs/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
+  ArrowLeft,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  CircleAlert,
   CircleHelp,
   ExternalLink,
   Loader2,
   LocateFixed,
   PackageCheck,
   RefreshCw,
-  Search,
   Send,
-  Sparkles,
   Truck,
   Type,
   UserRound,
 } from "lucide-react";
-import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
-import AdminTopNav from "@/Components/Admin/AdminTopNav";
+import {
+  AdminPage,
+  Button,
+  Card,
+  Chip,
+  Dialog,
+  EmptyState,
+  Field,
+  IconButton,
+  Input,
+  SearchInput,
+  SegmentedTabs,
+  Textarea,
+  buttonClass,
+} from "@/Components/Admin/ui";
 import DesignPreview from "@/Pages/Design/Components/DesignPreview";
 import { renderSnapshotToPng, renderTextLayerToPng } from "@/Pages/Design/utils/renderSnapshotToPng";
 import type { PricePreviewLayer, PricePreviewSnapshot } from "@/Pages/Design/Canvas/Canvas";
 import { AdminOrdersProvider, useAdminOrders, type AdminOrderItem } from "@/Context/AdminOrdersContext";
 import { AdminOrderReturnsProvider, useAdminOrderReturns } from "@/Context/AdminOrderReturnsContext";
-import AdminOrderReturnsPanel from "@/Pages/Admin/Orders/ReturnsPanel";
+import AdminOrderReturnsPanel, { FloatingNotices, ProgressSteps, ViewFilter } from "@/Pages/Admin/Orders/ReturnsPanel";
 import { designTypeLabel, normalizeDesignType } from "@/Utils/designType";
 
 declare global {
@@ -53,8 +64,8 @@ type DropoffPoint = {
 const VIEW_LABELS: Record<string, string> = {
   front: "Front",
   back: "Back",
-  leftSleeve: "Left Sleeve",
-  rightSleeve: "Right Sleeve",
+  leftSleeve: "Left sleeve",
+  rightSleeve: "Right sleeve",
 };
 
 const PARCEL_SIZE_PRESETS: Record<
@@ -62,7 +73,7 @@ const PARCEL_SIZE_PRESETS: Record<
   { label: string; description: string; image: string }
 > = {
   very_small: {
-    label: "Very Small",
+    label: "Very small",
     description: "Fits through a letterbox. Great for t-shirts, thin clothing, documents.",
     image: "/images/Admin/parcels/Verysmall.png",
   },
@@ -146,15 +157,12 @@ const statusToStepIndex = (status?: string | null) => {
   return 0;
 };
 
-const statusClassName = (status?: string | null) => {
+const statusTone = (status?: string | null): "danger" | "success" | "info" | "gold" => {
   const s = normalizedStatus(status);
-  if (s.includes("cancel")) return "border-[#F4C7C1] bg-[#FFF2F1] text-[#9F3126]";
-  if (s.includes("deliver")) return "border-[#CDE3B2] bg-[#F2FAE8] text-[#4D6E2A]";
-  if (s.includes("dispatch") || s.includes("out_for_delivery") || s.includes("outfordelivery")) {
-    return "border-[#D0DDF3] bg-[#F4F8FF] text-[#315B8E]";
-  }
-  if (s.includes("pack")) return "border-[#D9C79C] bg-[#FFF9E9] text-[#7A6231]";
-  return "border-[#E8D0A0] bg-[#FFF5E2] text-[#8C6221]";
+  if (s.includes("cancel")) return "danger";
+  if (s.includes("deliver")) return "success";
+  if (s.includes("dispatch") || s.includes("out_for_delivery") || s.includes("outfordelivery")) return "info";
+  return "gold";
 };
 
 const asSnapshot = (value: unknown): PricePreviewSnapshot | undefined => {
@@ -373,9 +381,9 @@ const getPrimaryAction = (status?: string | null): { label: string; targetStatus
 
   if (s.includes("cancel") || s.includes("deliver")) return null;
   if (s.includes("dispatch") || s.includes("out_for_delivery") || s.includes("outfordelivery")) return null;
-  if (s.includes("pack")) return { label: "Start Dispatch", targetStatus: "start_dispatch" };
-  if (s.includes("production") || s.includes("process")) return { label: "Mark Packed", targetStatus: "packed" };
-  return { label: "Start Production", targetStatus: "in_production" };
+  if (s.includes("pack")) return { label: "Start dispatch", targetStatus: "start_dispatch" };
+  if (s.includes("production") || s.includes("process")) return { label: "Mark packed", targetStatus: "packed" };
+  return { label: "Start production", targetStatus: "in_production" };
 };
 
 const getPreviewEntriesForItem = (item?: AdminOrderItem | null) => {
@@ -390,6 +398,42 @@ const getPreviewEntriesForItem = (item?: AdminOrderItem | null) => {
   const fallback = asSnapshot(item.preview_snapshot);
   return fallback ? [{ viewKey: "front", snapshot: fallback }] : [];
 };
+
+/** DesignPreview needs a width in pixels: give it whatever room its box has, up to `maxSize`. */
+function FitDesignPreview({
+  snapshot,
+  alt,
+  maxSize,
+  fillHeight = false,
+}: {
+  snapshot: PricePreviewSnapshot;
+  alt: string;
+  maxSize: number;
+  /** Also fit the box's height. Only for boxes with a fixed height. */
+  fillHeight?: boolean;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+
+  useEffect(() => {
+    const node = boxRef.current;
+    if (!node) return;
+    const measure = () => setBox({ width: node.clientWidth, height: node.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const ratio = (snapshot.canvasHeight || 1000) / (snapshot.canvasWidth || 1000);
+  const width = Math.floor(Math.min(box.width, maxSize, fillHeight && box.height ? box.height / ratio : maxSize));
+
+  return (
+    <div ref={boxRef} className={`flex w-full min-w-0 items-center justify-center ${fillHeight ? "h-full" : ""}`}>
+      {width > 0 ? <DesignPreview snapshot={snapshot} width={width} alt={alt} /> : null}
+    </div>
+  );
+}
 
 function OrdersWorkspace() {
   const {
@@ -408,7 +452,11 @@ function OrdersWorkspace() {
     generateLabel,
     archiveOrder,
   } = useAdminOrders();
-  const { pendingCount: pendingReturnsCount } = useAdminOrderReturns();
+  const {
+    pendingCount: pendingReturnsCount,
+    loadingList: loadingReturns,
+    refreshReturnRequests,
+  } = useAdminOrderReturns();
 
   const [search, setSearch] = useState("");
   const [ordersView, setOrdersView] = useState<"active" | "archived" | "all">("active");
@@ -432,15 +480,8 @@ function OrdersWorkspace() {
   const [adminCoords, setAdminCoords] = useState<AdminCoords | null>(null);
   const [dropoffOpen, setDropoffOpen] = useState(false);
   const [activeAdminSection, setActiveAdminSection] = useState<"orders" | "returns">("orders");
-  const [viewportWidth, setViewportWidth] = useState<number>(() =>
-    typeof window === "undefined" ? 1280 : window.innerWidth
-  );
-
-  useEffect(() => {
-    const onResize = () => setViewportWidth(window.innerWidth);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
+  // Below xl the list and the order take turns on screen. View state only.
+  const [orderOpenOnSmall, setOrderOpenOnSmall] = useState(false);
 
   useEffect(() => {
     setDispatchTracking(selectedOrder?.shippo_tracking_number || "");
@@ -640,10 +681,10 @@ function OrdersWorkspace() {
   const topActionLabel = useMemo(() => {
     if (!primaryAction) return "";
     if (isProductionMode && primaryAction.targetStatus === "packed") {
-      return productionStage === "production" ? "Move to Packaging" : "Confirm Packaging";
+      return productionStage === "production" ? "Move to packaging" : "Confirm packaging";
     }
     if (isPackedMode && primaryAction.targetStatus === "start_dispatch") {
-      return dispatchStage === "dispatch" ? "Dispatch Workspace Open" : "Start Dispatch";
+      return dispatchStage === "dispatch" ? "Dispatch is open below" : "Start dispatch";
     }
     return primaryAction.label;
   }, [dispatchStage, isPackedMode, isProductionMode, primaryAction, productionStage]);
@@ -658,10 +699,6 @@ function OrdersWorkspace() {
   );
   const safeReviewIndex = reviewingEntries.length > 0 ? Math.min(reviewDesignIndex, reviewingEntries.length - 1) : 0;
   const reviewingEntry = reviewingEntries[safeReviewIndex] || null;
-  const reviewPreviewWidth = useMemo(() => {
-    const reserved = viewportWidth < 640 ? 150 : 220;
-    return Math.max(220, Math.min(650, viewportWidth - reserved));
-  }, [viewportWidth]);
 
   const applyStatus = async (status: string, trackingNumber?: string) => {
     try {
@@ -693,7 +730,7 @@ function OrdersWorkspace() {
     if (primaryAction.targetStatus === "start_dispatch" && isPackedMode) {
       if (dispatchStage === "dispatch") return;
       setDispatchStage("dispatch");
-      setNotice("Dispatch workspace opened. Generate shipping label, then confirm dispatch.");
+      setNotice("Dispatch is open. Generate a shipping label, then confirm dispatch.");
       return;
     }
 
@@ -789,1088 +826,937 @@ function OrdersWorkspace() {
     setActiveProductionItemId(productionItems[index - 1]?.id ?? null);
   };
 
+  const openOrder = (orderId: number) => {
+    void selectOrder(orderId);
+    setOrderOpenOnSmall(true);
+    if (window.matchMedia("(max-width: 1279px)").matches) window.scrollTo({ top: 0 });
+  };
+
+  const handleRefresh = () => {
+    void refreshOrders();
+    if (activeAdminSection === "returns") void refreshReturnRequests();
+  };
+
+  const hasOrders = orders.length > 0;
+  const orderCounts = {
+    active: orders.filter((order) => !order.archived_at).length,
+    archived: orders.filter((order) => Boolean(order.archived_at)).length,
+    all: orders.length,
+  };
+  const pageDescription =
+    activeAdminSection === "returns"
+      ? pendingReturnsCount > 0
+        ? `${pendingReturnsCount} ${pendingReturnsCount === 1 ? "return is" : "returns are"} waiting for a decision.`
+        : "No returns are waiting for a decision."
+      : loadingOrders && !hasOrders
+        ? "Loading your orders."
+        : `${orders.length} ${orders.length === 1 ? "order" : "orders"}, ${newOrdersCount} new.`;
+  const refreshing = activeAdminSection === "returns" ? loadingReturns : loadingOrders;
+  const hasTracking = Boolean(dispatchTracking.trim() || selectedOrder?.shippo_tracking_number);
+  const showWorkspace = showProductionPanel || showPackagingPanel || showDispatchPanel;
+  const addressLines = selectedOrder
+    ? [
+        selectedOrder.address_line1,
+        selectedOrder.address_line2,
+        selectedOrder.city,
+        selectedOrder.postcode,
+        selectedOrder.country,
+      ].filter(Boolean)
+    : [];
+
+  const chipToggleClass = (selected: boolean) =>
+    `min-h-[40px] max-w-full rounded-xl border px-3.5 py-1.5 text-left text-sm font-medium transition ${
+      selected
+        ? "border-admin-ink bg-admin-tint text-admin-ink"
+        : "border-admin-line-strong bg-white text-admin-body hover:bg-admin-sunken"
+    }`;
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#F9F5EA] via-[#FCF8EE] to-[#F4ECDD] px-5 py-8 text-[#2D2515] sm:px-8">
-      <div className="mx-auto w-full max-w-7xl space-y-5">
-        <section className="rounded-3xl border border-[#E5D4AF] bg-white/95 p-6 shadow-[0_18px_50px_rgba(91,70,27,0.10)]">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[#8A6D2B]">Order Command Centre</p>
-              <h1 className="mt-2 text-3xl font-bold">Admin Orders</h1>
-              <p className="mt-1 text-sm text-[#6B5A34]">Review order details, move fulfilment forward step-by-step, and dispatch with tracking.</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void refreshOrders()}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#D7BE84] bg-[#FFFCF4] px-3 py-2 text-sm font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF]"
-            >
-              <RefreshCw className="h-4 w-4" />
-              Refresh
-            </button>
-          </div>
+    <>
+      <AdminPage
+        title="Orders"
+        width="wide"
+        description={pageDescription}
+        actions={
+          <Button
+            onClick={handleRefresh}
+            icon={<RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />}
+          >
+            Refresh
+          </Button>
+        }
+      >
+        <SegmentedTabs
+          tabs={[
+            { key: "orders", label: "Orders", count: newOrdersCount },
+            { key: "returns", label: "Returns", count: pendingReturnsCount },
+          ]}
+          value={activeAdminSection}
+          onChange={setActiveAdminSection}
+        />
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl border border-[#E7D7B3] bg-[#FFF9EB] px-4 py-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6D2B]">Total Orders</p>
-              <p className="mt-1 text-2xl font-bold">{orders.length}</p>
-            </div>
-            <div className="rounded-2xl border border-[#E7D7B3] bg-[#FFF9EB] px-4 py-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6D2B]">Needs Action</p>
-              <p className="mt-1 inline-flex items-center gap-2 text-2xl font-bold">
-                {newOrdersCount}
-                {newOrdersCount > 0 ? <span className="h-2.5 w-2.5 rounded-full bg-[#B42318]" /> : null}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-[#E7D7B3] bg-[#FFF9EB] px-4 py-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6D2B]">Pending Returns</p>
-              <p className="mt-1 inline-flex items-center gap-2 text-2xl font-bold">
-                {pendingReturnsCount}
-                {pendingReturnsCount > 0 ? <span className="h-2.5 w-2.5 rounded-full bg-[#B42318]" /> : null}
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-[#E6D8B8] bg-white p-3 shadow-sm">
-          <div className="inline-flex rounded-xl border border-[#E1D4B8] bg-[#FFFCF4] p-1">
-            <button
-              type="button"
-              onClick={() => setActiveAdminSection("orders")}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
-                activeAdminSection === "orders"
-                  ? "bg-[#B89443] text-white"
-                  : "text-[#7B6530] hover:bg-[#FFF4DF]"
-              }`}
-            >
-              Orders
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveAdminSection("returns")}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
-                activeAdminSection === "returns"
-                  ? "bg-[#B89443] text-white"
-                  : "text-[#7B6530] hover:bg-[#FFF4DF]"
-              }`}
-            >
-              Returns
-            </button>
-          </div>
-        </section>
-
-        {activeAdminSection === "orders" ? (
-        <>
-        <div className="grid gap-4 lg:grid-cols-[340px,1fr]">
-          <aside className="rounded-3xl border border-[#E6D8B8] bg-white p-4 shadow-sm">
-            <div className="relative mb-3">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A6D2B]" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search order, customer, email"
-                className="h-10 w-full rounded-xl border border-[#E1D4B8] bg-[#FFFEFB] pl-9 pr-3 text-sm outline-none focus:border-[#C9A85B]"
-              />
-            </div>
-            <div className="mb-3 inline-flex rounded-xl border border-[#E1D4B8] bg-[#FFFCF4] p-1">
-              <button
-                type="button"
-                onClick={() => setOrdersView("active")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  ordersView === "active" ? "bg-[#B89443] text-white" : "text-[#7B6530] hover:bg-[#FFF4DF]"
-                }`}
+        {activeAdminSection === "returns" ? (
+          <AdminOrderReturnsPanel />
+        ) : (
+          <>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[340px_minmax(0,1fr)] xl:items-start">
+              <Card
+                padding="none"
+                className={`min-w-0 overflow-hidden xl:sticky xl:top-6 ${orderOpenOnSmall ? "hidden xl:block" : ""}`}
               >
-                Active
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrdersView("archived")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  ordersView === "archived" ? "bg-[#B89443] text-white" : "text-[#7B6530] hover:bg-[#FFF4DF]"
-                }`}
-              >
-                Archived
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrdersView("all")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  ordersView === "all" ? "bg-[#B89443] text-white" : "text-[#7B6530] hover:bg-[#FFF4DF]"
-                }`}
-              >
-                All
-              </button>
-            </div>
+                <div className="space-y-3 p-4">
+                  <SearchInput
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search order, customer, email"
+                    aria-label="Search orders"
+                  />
+                  <ViewFilter value={ordersView} onChange={setOrdersView} counts={orderCounts} />
+                </div>
 
-            {loadingOrders ? (
-              <p className="flex items-center gap-2 px-2 py-6 text-sm text-[#6B5A34]">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Loading orders...
-              </p>
-            ) : filteredOrders.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-[#DDCCA3] bg-[#FFFBF2] px-4 py-8 text-sm text-[#6B5A34]">No orders found.</p>
-            ) : (
-              <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-1">
-                {filteredOrders.map((order) => {
-                  const active = order.id === selectedOrderId;
-                  return (
-                    <button
-                      key={order.id}
-                      type="button"
-                      onClick={() => void selectOrder(order.id)}
-                      className={`w-full rounded-2xl border px-3 py-3 text-left transition ${
-                        active ? "border-[#D1B46F] bg-[#FFF3D6]" : "border-[#E7DCC2] bg-white hover:border-[#D6BC82]"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-bold text-[#2D2515]">#{order.order_number}</p>
-                          <p className="mt-0.5 text-xs text-[#7D6A45]">{order.customer_name}</p>
+                {loadingOrders && !hasOrders ? (
+                  <p className="flex items-center gap-2 border-t border-admin-line px-4 py-6 text-[15px] text-admin-muted">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading orders...
+                  </p>
+                ) : filteredOrders.length === 0 ? (
+                  <div className="border-t border-admin-line">
+                    <EmptyState compact title="No orders found" />
+                  </div>
+                ) : (
+                  <ul
+                    className={`divide-y divide-admin-line border-t border-admin-line xl:max-h-[calc(100vh-13rem)] xl:overflow-y-auto ${
+                      loadingOrders ? "opacity-60" : ""
+                    }`}
+                  >
+                    {filteredOrders.map((order) => {
+                      const active = order.id === selectedOrderId;
+                      return (
+                        <li key={order.id}>
+                          <button
+                            type="button"
+                            onClick={() => openOrder(order.id)}
+                            disabled={loadingOrders}
+                            aria-current={active ? "true" : undefined}
+                            className={`block w-full px-4 py-3.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-admin-gold ${
+                              active ? "xl:bg-admin-tint" : "hover:bg-admin-canvas"
+                            }`}
+                          >
+                            <span className="flex items-center justify-between gap-3">
+                              <span className="flex min-w-0 items-center gap-2">
+                                {order.is_new ? (
+                                  <span className="h-2 w-2 shrink-0 rounded-full bg-admin-danger" title="New order">
+                                    <span className="sr-only">New order</span>
+                                  </span>
+                                ) : null}
+                                <span className="truncate text-[15px] font-semibold text-admin-ink">#{order.order_number}</span>
+                              </span>
+                              <span className="shrink-0 text-[15px] tabular-nums text-admin-ink">{formatMoney(order.total)}</span>
+                            </span>
+                            <span className="mt-1.5 flex items-center justify-between gap-3">
+                              <span className="min-w-0 truncate text-sm text-admin-body">
+                                {order.customer_name} · {order.items_count} item{order.items_count === 1 ? "" : "s"}
+                              </span>
+                              <Chip tone={statusTone(order.status)} className="!text-[13px]">
+                                {toDisplayStatus(order.status)}
+                              </Chip>
+                            </span>
+                            <span className="mt-1 block text-[13px] text-admin-muted">{formatDate(order.created_at)}</span>
+                            {order.archived_at ? (
+                              <span className="block text-[13px] text-admin-muted">Archived {formatDate(order.archived_at)}</span>
+                            ) : null}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </Card>
+
+              <div className={`min-w-0 flex-col gap-6 ${orderOpenOnSmall ? "flex" : "hidden xl:flex"}`}>
+                <div className="-mb-2 xl:hidden">
+                  <Button variant="ghost" icon={<ArrowLeft className="h-4 w-4" />} onClick={() => setOrderOpenOnSmall(false)}>
+                    All orders
+                  </Button>
+                </div>
+
+                {loadingOrderDetail ? (
+                  <Card>
+                    <p className="flex items-center gap-2 py-6 text-[15px] text-admin-muted">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Loading order...
+                    </p>
+                  </Card>
+                ) : !selectedOrder ? (
+                  <Card>
+                    <EmptyState title="Select an order to begin" />
+                  </Card>
+                ) : (
+                  <>
+                    {/* What to do next */}
+                    <Card>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                            <h2 className="break-all text-xl font-semibold text-admin-ink">#{selectedOrder.order_number}</h2>
+                            <Chip tone={statusTone(selectedOrder.status)} className="!text-[13px]">
+                              {toDisplayStatus(selectedOrder.status)}
+                            </Chip>
+                          </div>
+                          <p className="mt-1 text-sm text-admin-muted">
+                            Placed {formatDate(selectedOrder.created_at)} by {selectedOrder.customer_name}
+                          </p>
                         </div>
-                        {order.is_new ? <span className="h-2.5 w-2.5 rounded-full bg-[#B42318]" /> : null}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link href={`/orders/${selectedOrder.order_number}`} target="_blank" className={buttonClass("secondary", "sm")}>
+                            Open receipt
+                            <ExternalLink className="h-4 w-4" />
+                          </Link>
+                          {isDeliveryStage ? (
+                            selectedOrder.shippo_label_url ? (
+                              <a
+                                href={selectedOrder.shippo_label_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={buttonClass("secondary", "sm")}
+                              >
+                                Delivery label
+                                <ExternalLink className="h-4 w-4" />
+                              </a>
+                            ) : (
+                              <Button onClick={() => void generateLabel()} disabled={saving}>
+                                Generate label
+                              </Button>
+                            )
+                          ) : null}
+                        </div>
                       </div>
-                      <p className={`mt-2 inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusClassName(order.status)}`}>
-                        {toDisplayStatus(order.status)}
-                      </p>
-                      <p className="mt-2 text-xs text-[#7D6A45]">{formatDate(order.created_at)}</p>
-                      <p className="mt-0.5 text-xs font-semibold text-[#6A562D]">
-                        {order.items_count} item{order.items_count === 1 ? "" : "s"} • {formatMoney(order.total)}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-[#7D6A45]">
-                        Archived: {order.archived_at ? formatDate(order.archived_at) : "No"}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </aside>
 
-          <section className="rounded-3xl border border-[#E6D8B8] bg-white p-5 shadow-sm">
-            {loadingOrderDetail ? (
-              <p className="flex items-center gap-2 px-2 py-8 text-sm text-[#6B5A34]">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Loading order workspace...
-              </p>
-            ) : !selectedOrder ? (
-              <p className="rounded-2xl border border-dashed border-[#DDCCA3] bg-[#FFFBF2] px-4 py-10 text-sm text-[#6B5A34]">Select an order to begin.</p>
-            ) : (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EFE3C7] pb-4">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Order Workspace</p>
-                    <h2 className="mt-1 text-2xl font-bold text-[#2D2515]">#{selectedOrder.order_number}</h2>
-                    <p className="mt-1 text-sm text-[#6B5A34]">Placed {formatDate(selectedOrder.created_at)} by {selectedOrder.customer_name}</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      href={`/orders/${selectedOrder.order_number}`}
-                      target="_blank"
-                      className="inline-flex items-center gap-2 rounded-xl border border-[#D7BE84] bg-white px-3 py-2 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF]"
-                    >
-                      Open Receipt
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </Link>
-                    {isDeliveryStage ? (
-                      selectedOrder.shippo_label_url ? (
-                        <a
-                          href={selectedOrder.shippo_label_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-2 rounded-xl bg-[#B89443] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#A58335]"
-                        >
-                          Delivery Label
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => void generateLabel()}
-                          disabled={saving}
-                          className="inline-flex items-center gap-2 rounded-xl bg-[#B89443] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#A58335] disabled:opacity-60"
-                        >
-                          Generate Label
-                        </button>
-                      )
-                    ) : null}
-                  </div>
-                </div>
+                      <ProgressSteps
+                        className="mt-6 sm:grid-cols-5"
+                        steps={STATUS_STEPS.map((label, index) => ({
+                          label,
+                          state: index < stepIndex ? "done" : index === stepIndex ? "current" : "todo",
+                        }))}
+                      />
 
-                <div className="grid gap-2 sm:grid-cols-5">
-                  {STATUS_STEPS.map((step, index) => {
-                    const completed = index <= stepIndex;
-                    return (
-                      <div key={step} className="rounded-xl border border-[#E5D7B8] bg-[#FFFCF4] px-2 py-2 text-center">
-                        <p className={`text-[11px] font-semibold ${completed ? "text-[#6A541F]" : "text-[#9A8A63]"}`}>{index + 1}. {step}</p>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <section className="rounded-2xl border border-[#E7DCC2] bg-[#FFFEFB] p-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Fulfilment Actions</p>
-                      <p className="mt-1 text-xs text-[#6B5A34]">Current status: <span className="font-semibold">{toDisplayStatus(selectedOrder.status)}</span></p>
-                    </div>
-                    <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${statusClassName(selectedOrder.status)}`}>
-                      {toDisplayStatus(selectedOrder.status)}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowInstructions(true)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#D7BE84] bg-white px-3 py-2 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF]"
-                    >
-                      <CircleHelp className="h-4 w-4" />
-                      Instructions
-                    </button>
-                    <div className="flex-1" />
-                    <div className="w-full max-w-[280px] space-y-2">
-                      {primaryAction?.requiresTracking ? (
-                        <input
-                          value={dispatchTracking}
-                          onChange={(event) => setDispatchTracking(event.target.value)}
-                          placeholder="Enter tracking number"
-                          className="h-10 w-full rounded-xl border border-[#E1D4B8] bg-white px-3 text-sm outline-none focus:border-[#C9A85B]"
-                        />
-                      ) : null}
-
-                      {primaryAction ? (
-                        <button
-                          type="button"
-                          onClick={() => void handlePrimaryAction()}
-                          disabled={
-                            saving
-                            || (isProductionMode && primaryAction.targetStatus === "packed" && !allItemsDone)
-                            || (isPackedMode && primaryAction.targetStatus === "start_dispatch" && dispatchStage === "dispatch")
-                          }
-                          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#B89443] px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A58335] disabled:opacity-60"
-                        >
-                          <PackageCheck className="h-4 w-4" />
-                          {topActionLabel}
-                        </button>
-                      ) : (
-                        <div className="space-y-2">
-                          <div className="rounded-xl border border-[#E5D7B8] bg-[#FFF9EB] px-3 py-2 text-xs font-semibold text-[#7D6A45]">
+                      <div className="mt-6 space-y-4 border-t border-admin-line pt-5">
+                        {!primaryAction ? (
+                          <p className="text-[15px] text-admin-body">
                             {normalizedStatus(selectedOrder.status).includes("deliver")
-                              ? "Delivered successfully."
+                              ? "Delivered to the customer. No more fulfilment is needed."
                               : normalizedStatus(selectedOrder.status).includes("dispatch")
                                 ? "Dispatched. Waiting for courier delivery updates."
                                 : "No action available."}
-                          </div>
-                          {canTemporarilyMarkDelivered ? (
-                            <button
-                              type="button"
-                              onClick={() => void applyStatus("delivered")}
-                              disabled={saving}
-                              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#CDE3B2] bg-[#F2FAE8] px-3 py-2 text-xs font-semibold text-[#4D6E2A] transition hover:bg-[#E8F6D9] disabled:opacity-60"
-                            >
-                              Mark as Delivered (Temporary)
-                            </button>
-                          ) : null}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {(selectedOrder.shippo_tracking_number || selectedOrder.tracking_url) ? (
-                    <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[#D9C79C] bg-[#FFF9E9] px-3 py-1 font-semibold text-[#7A6231]">
-                        <Truck className="h-3.5 w-3.5" />
-                        Tracking: {selectedOrder.shippo_tracking_number}
-                      </span>
-                      {selectedOrder.tracking_url ? (
-                        <a
-                          href={selectedOrder.tracking_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-full border border-[#D9C79C] bg-white px-3 py-1 font-semibold text-[#7A6231] hover:bg-[#FFF8EA]"
-                        >
-                          Open tracking
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </section>
-
-                {showProductionPanel || showPackagingPanel || showDispatchPanel ? (
-                  <section className="rounded-2xl border border-[#E7DCC2] bg-white p-4">
-                    {showProductionPanel ? (
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Production</p>
-                          <p className="text-xs font-semibold text-[#7D6A45]">Completed {completedCount}/{productionItems.length}</p>
-                        </div>
-
-                        {pendingProductionItems.length > 0 ? (
-                          <div className="flex flex-wrap gap-2">
-                            {pendingProductionItems.map((item, index) => (
-                              <button
-                                key={item.id}
-                                type="button"
-                                onClick={() => setActiveProductionItemId(item.id)}
-                                className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                                  activeProductionItem?.id === item.id
-                                    ? "border-[#D1B46F] bg-[#FFF3D6] text-[#6A541F]"
-                                    : "border-[#E1D4B8] bg-white text-[#7B6530] hover:bg-[#FFF8EA]"
-                                }`}
-                              >
-                                {index + 1}. {item.product_name} • {designTypeLabel(normalizeDesignType(item.design_type))}
-                              </button>
-                            ))}
-                          </div>
-                        ) : null}
-
-                        {activeProductionItem || allItemsDone ? (
-                          <>
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <p className="text-sm font-semibold text-[#2D2515]">
-                                {allItemsDone && !showCompletedImages
-                                  ? `All products have been marked as complete and made (${completedCount}/${productionItems.length})`
-                                  : activeProductionItem
-                                    ? `${activeProductionItem.product_name} · Qty ${activeProductionItem.quantity} · ${designTypeLabel(normalizeDesignType(activeProductionItem.design_type))}`
-                                    : "All products have been marked as complete and made"}
-                              </p>
-                              <div className="flex items-center gap-2">
-                                {allItemsDone && !showCompletedImages ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setShowCompletedImages(true);
-                                      setActiveProductionItemId(productionItems[0]?.id ?? null);
-                                    }}
-                                    className="rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF8EA]"
-                                  >
-                                    Review Images Again
-                                  </button>
-                                ) : (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={goToPreviousProduct}
-                                      disabled={!activeProductionItem || productionItems.findIndex((item) => item.id === activeProductionItem.id) <= 0}
-                                      className="rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF8EA] disabled:opacity-50"
-                                    >
-                                      Go Back
-                                    </button>
-                                    {allItemsDone ? (
-                                      <button
-                                        type="button"
-                                        onClick={() => setShowCompletedImages(false)}
-                                        className="rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF8EA]"
-                                      >
-                                        Hide Images
-                                      </button>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={markCurrentProductDone}
-                                        disabled={saving}
-                                        className="rounded-lg bg-[#B89443] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#A58335] disabled:opacity-60"
-                                      >
-                                        Mark Product Complete
-                                      </button>
-                                    )}
-                                  </>
-                                )}
-                              </div>
-                            </div>
-
-                            {(!allItemsDone || showCompletedImages) && activeProductionItem ? (
-                              <div className="rounded-lg border border-[#E7DCC2] bg-white p-2">
-                                <div className="flex items-center justify-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => setActiveDesignIndex((value) => (value === 0 ? activePreviewEntries.length - 1 : value - 1))}
-                                    disabled={activePreviewEntries.length <= 1}
-                                    className="rounded-lg border border-[#D7BE84] bg-white p-2 text-[#7B6530] disabled:opacity-50"
-                                  >
-                                    <ChevronLeft className="h-4 w-4" />
-                                  </button>
-
-                                  <div className="flex min-h-[360px] flex-1 items-center justify-center bg-[#FFFDF8] p-2">
-                                    {activePreview?.snapshot ? (
-                                      <DesignPreview
-                                        snapshot={activePreview.snapshot}
-                                        width={560}
-                                        alt={`${activeProductionItem.product_name}-${activePreview.viewKey}`}
-                                      />
-                                    ) : (
-                                      <img loading="lazy" decoding="async"
-                                        src={activeProductionItem.image_url || "/images/placeholder.jpg"}
-                                        alt={activeProductionItem.product_name}
-                                        className="max-h-[360px] w-auto rounded-lg object-contain"
-                                      />
-                                    )}
-                                  </div>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => setActiveDesignIndex((value) => (value === activePreviewEntries.length - 1 ? 0 : value + 1))}
-                                    disabled={activePreviewEntries.length <= 1}
-                                    className="rounded-lg border border-[#D7BE84] bg-white p-2 text-[#7B6530] disabled:opacity-50"
-                                  >
-                                    <ChevronRight className="h-4 w-4" />
-                                  </button>
-                                </div>
-
-                                {activePreviewEntries.length > 0 ? (
-                                  <div className="mt-2 flex flex-wrap gap-2">
-                                    {activePreviewEntries.map((entry, index) => (
-                                      <button
-                                        key={`${activeProductionItem.id}-${entry.viewKey}`}
-                                        type="button"
-                                        onClick={() => setActiveDesignIndex(index)}
-                                        className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                                          safeDesignIndex === index
-                                            ? "border-[#D1B46F] bg-[#FFF3D6] text-[#6A541F]"
-                                            : "border-[#E1D4B8] bg-white text-[#7B6530]"
-                                        }`}
-                                      >
-                                        {VIEW_LABELS[entry.viewKey] || entry.viewKey}
-                                      </button>
-                                    ))}
-                                  </div>
-                                ) : null}
-
-                                {(activeViewAssets.length > 0 || activeViewTextAssets.length > 0) ? (
-                                  <div className="mt-2 grid gap-2 md:grid-cols-2">
-                                    {activeViewAssets.length > 0 ? (
-                                      <div className="rounded-lg border border-[#E7DCC2] bg-[#FFFCF6] p-2">
-                                        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8A6D2B]">Image Assets</p>
-                                        <div className="flex flex-wrap gap-2">
-                                          {activeViewAssets.map((asset, index) => (
-                                            <div key={asset.id} className="flex items-center gap-2 rounded-lg border border-[#E1D4B8] bg-white px-2 py-1">
-                                              <img loading="lazy" decoding="async" src={asset.url} alt={`Asset ${index + 1}`} className="h-8 w-8 rounded object-cover" />
-                                              <button
-                                                type="button"
-                                                onClick={() => {
-                                                  const link = document.createElement("a");
-                                                  link.href = asset.url;
-                                                  link.download = `${selectedOrder?.order_number || "order"}_item${activeProductionItem.id}_asset${index + 1}.png`;
-                                                  document.body.appendChild(link);
-                                                  link.click();
-                                                  link.remove();
-                                                }}
-                                                className="rounded border border-[#D7BE84] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#7B6530] hover:bg-[#FFF4DF]"
-                                              >
-                                                Download
-                                              </button>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      </div>
-                                    ) : null}
-
-                                    {activeViewTextAssets.length > 0 ? (
-                                      <div className="rounded-lg border border-[#E7DCC2] bg-[#FFFCF6] p-2">
-                                        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8A6D2B]">Text Assets</p>
-                                        <div className="space-y-2">
-                                          {activeViewTextAssets.map((asset, index) => (
-                                            <div key={asset.id} className="rounded-lg border border-[#E1D4B8] bg-white px-2 py-2">
-                                              <div className="flex items-center justify-between gap-2">
-                                                <div className="min-w-0">
-                                                  <p className="truncate text-[11px] font-semibold text-[#6A541F]">
-                                                    Font: <span style={{ fontFamily: asset.fontFamily }}>{asset.fontFamily}</span>
-                                                  </p>
-                                                  <p className="mt-0.5 text-[10px] text-[#7B6530]">
-                                                    Size: {Math.round(asset.fontSize)}px • Canvas: {asset.width}x{asset.height}
-                                                  </p>
-                                                </div>
-                                                <button
-                                                  type="button"
-                                                  onClick={async () => {
-                                                    const png = await renderTextLayerToPng(asset.layer);
-                                                    if (!png) return;
-                                                    downloadDataUrl(
-                                                      png,
-                                                      `${selectedOrder?.order_number || "order"}_item${activeProductionItem.id}_${activePreview?.viewKey || "front"}_text${index + 1}.png`
-                                                    );
-                                                  }}
-                                                  className="inline-flex items-center gap-1 rounded border border-[#D7BE84] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#7B6530] hover:bg-[#FFF4DF]"
-                                                >
-                                                  <Type className="h-3 w-3" />
-                                                  Download
-                                                </button>
-                                              </div>
-                                              <p className="mt-1 line-clamp-2 text-[11px] text-[#2D2515]">
-                                                {asset.text}
-                                              </p>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                ) : null}
-
-                                <div className="mt-2 flex justify-end">
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      if (!selectedOrder || !activeProductionItem || !activePreview?.snapshot) return;
-                                      const png = await renderSnapshotToPng(activePreview.snapshot);
-                                      if (!png) return;
-                                      downloadDataUrl(
-                                        png,
-                                        `${selectedOrder.order_number}_item${activeProductionItem.id}_${activePreview.viewKey}_full-design.png`
-                                      );
-                                    }}
-                                    disabled={!activePreview?.snapshot}
-                                    className="rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF] disabled:opacity-50"
-                                  >
-                                    Download Full Image
-                                  </button>
-                                </div>
-                              </div>
-                            ) : null}
-                          </>
-                        ) : (
-                          <p className="text-sm text-[#6B5A34]">No remaining products in production queue.</p>
-                        )}
-                      </div>
-                    ) : showDispatchPanel ? (
-                      <div className="space-y-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Dispatch</p>
-                          <button
-                            type="button"
-                            onClick={() => setDispatchStage("idle")}
-                            className="rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF8EA]"
-                          >
-                            Close Dispatch
-                          </button>
-                        </div>
-
-                        {isTimedDelivery ? (
-                          <div className="rounded-xl border border-[#E9D9B6] bg-[#FFFAEE] p-3">
-                            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Timed Delivery Schedule</p>
-                            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                              <div className="rounded-lg border border-[#E7D9B9] bg-white px-3 py-2">
-                                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8A6D2B]">Customer selected delivery</p>
-                                <p className="mt-1 text-sm font-semibold text-[#2D2515]">{formatDateOnly(selectedDeliveryDate)}</p>
-                              </div>
-                              <div className="rounded-lg border border-[#E7D9B9] bg-white px-3 py-2">
-                                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8A6D2B]">Dispatch on</p>
-                                <p className="mt-1 text-sm font-semibold text-[#2D2515]">{formatDateOnly(requiredShipDate)}</p>
-                              </div>
-                            </div>
-                            {dispatchLockedByDate ? (
-                              <p className="mt-3 rounded-lg border border-[#E5C79F] bg-[#FFF1DF] px-3 py-2 text-xs font-semibold text-[#8B5E21]">
-                                Dispatch is locked until {formatDateOnly(requiredShipDate)} to meet the timed delivery date.
-                              </p>
-                            ) : (
-                              <p className="mt-3 text-xs font-semibold text-[#6E5A2E]">
-                                Dispatch window is open. You can dispatch this timed order now.
-                              </p>
-                            )}
-                          </div>
-                        ) : null}
-
-                        <div className="grid gap-3 md:grid-cols-3">
-                          <div className="rounded-xl border border-[#EADDBF] bg-[#FFFDF8] p-3">
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Postage Service</p>
-                            <p className="mt-1 text-sm font-semibold text-[#2D2515]">{postageService}</p>
-                          </div>
-                          <div className="rounded-xl border border-[#EADDBF] bg-[#FFFDF8] p-3">
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Courier</p>
-                            <p className="mt-1 text-sm font-semibold text-[#2D2515]">{courierProvider}</p>
-                          </div>
-                          <div className="rounded-xl border border-[#EADDBF] bg-[#FFFDF8] p-3">
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Postage Paid</p>
-                            <p className="mt-1 text-sm font-semibold text-[#2D2515]">{formatMoney(postagePricePaid)}</p>
-                          </div>
-                        </div>
-
-                        <div className="rounded-xl border border-[#EADDBF] bg-[#FFFDF8] p-3">
-                          <p className="text-sm font-semibold text-[#2D2515]">Create shipping label</p>
-                          <p className="mt-1 text-xs text-[#6B5A34]">
-                            Generate a live Shippo label from this order's delivery address and autofill tracking.
                           </p>
-                          <div className="mt-3 flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => void handleGenerateLabel()}
-                              disabled={saving}
-                              className="rounded-lg bg-[#B89443] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#A58335] disabled:opacity-60"
-                            >
-                              Generate Shipping Label
-                            </button>
-                            {selectedOrder.shippo_label_url ? (
-                              <>
-                                <a
-                                  href={selectedOrder.shippo_label_url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF8EA]"
-                                >
-                                  Download Label
-                                </a>
-                                <a
-                                  href={selectedOrder.shippo_label_url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF8EA]"
-                                >
-                                  Print Label
-                                </a>
-                              </>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        <div className="rounded-xl border border-[#EADDBF] bg-[#FFFDF8] p-3">
-                          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Tracking Number</p>
-                          <input
+                        ) : primaryAction.requiresTracking ? (
+                          <Input
                             value={dispatchTracking}
                             onChange={(event) => setDispatchTracking(event.target.value)}
-                            placeholder="Auto-filled after label generation"
-                            className="mt-2 h-10 w-full rounded-xl border border-[#E1D4B8] bg-white px-3 text-sm outline-none focus:border-[#C9A85B]"
+                            placeholder="Enter tracking number"
+                            aria-label="Tracking number"
                           />
-                        </div>
+                        ) : null}
 
-                        <div className="rounded-xl border border-[#EADDBF] bg-[#FFFDF8] p-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setDropoffOpen((prev) => !prev)}
-                              className="inline-flex items-center gap-2 rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF8EA]"
+                        <div className="flex flex-wrap items-center gap-2">
+                          {primaryAction ? (
+                            <Button
+                              variant={showDispatchPanel ? "secondary" : "primary"}
+                              size="md"
+                              className="w-full sm:w-auto sm:min-w-[220px]"
+                              icon={<PackageCheck className="h-4 w-4" />}
+                              onClick={() => void handlePrimaryAction()}
+                              disabled={
+                                saving
+                                || (isProductionMode && primaryAction.targetStatus === "packed" && !allItemsDone)
+                                || (isPackedMode && primaryAction.targetStatus === "start_dispatch" && dispatchStage === "dispatch")
+                              }
                             >
-                              {dropoffOpen ? "Close Nearest Drop-off Points" : "Open Nearest Drop-off Points"}
-                            </button>
-                            {dropoffOpen ? (
-                              <button
-                                type="button"
-                                onClick={() => void fetchDropoffPoints()}
-                                disabled={dropoffLoading}
-                                className="inline-flex items-center gap-2 rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF8EA] disabled:opacity-60"
-                              >
-                                <LocateFixed className="h-3.5 w-3.5" />
-                                Refresh nearest points
-                              </button>
-                            ) : null}
-                          </div>
-
-                          {dropoffOpen ? (
-                            <>
-                              <p className="mt-2 text-xs text-[#6B5A34]">Find nearby {courierProvider} drop-off locations based on your current admin location.</p>
-
-                              {adminCoords ? (
-                                <p className="mt-2 text-xs text-[#7B6530]">
-                                  Using your location: {adminCoords.lat.toFixed(4)}, {adminCoords.lng.toFixed(4)}
-                                </p>
-                              ) : null}
-
-                              {dropoffLoading ? (
-                                <p className="mt-3 text-xs font-semibold text-[#7B6530]">Finding nearby drop-off points...</p>
-                              ) : null}
-
-                              {dropoffError ? (
-                                <p className="mt-3 rounded-lg border border-[#E8C9A7] bg-[#FFF6E8] px-2.5 py-2 text-xs font-semibold text-[#8A5E1E]">{dropoffError}</p>
-                              ) : null}
-
-                              {!dropoffLoading && dropoffPoints.length > 0 ? (
-                                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                                  {dropoffPoints.map((point) => (
-                                    <article key={point.id} className="rounded-lg border border-[#E2D2AE] bg-white p-2.5">
-                                      <p className="text-sm font-semibold text-[#2D2515]">{point.name}</p>
-                                      <p className="mt-1 text-xs text-[#6B5A34]">{point.address}</p>
-                                      <p className="mt-1 text-[11px] text-[#7B6530]">
-                                        Hours today: {point.openingHours || "Not available"}
-                                        {typeof point.openNow === "boolean" ? ` (${point.openNow ? "Open now" : "Closed now"})` : ""}
-                                      </p>
-                                      <div className="mt-2 flex items-center justify-between">
-                                        <p className="text-[11px] font-semibold text-[#7B6530]">
-                                          {typeof point.distanceMiles === "number" ? `${point.distanceMiles.toFixed(1)} miles away` : "Nearby"}
-                                        </p>
-                                        <a
-                                          href={point.mapsUrl}
-                                          target="_blank"
-                                          rel="noreferrer"
-                                          className="rounded-md border border-[#D7BE84] bg-[#FFFDF4] px-2 py-1 text-[11px] font-semibold text-[#7B6530] hover:bg-[#FFF4DF]"
-                                        >
-                                          Open in Maps
-                                        </a>
-                                      </div>
-                                    </article>
-                                  ))}
-                                </div>
-                              ) : null}
-                            </>
+                              {topActionLabel}
+                            </Button>
                           ) : null}
-                        </div>
-
-                        <div className="flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => void applyStatus("dispatched", dispatchTracking.trim() || selectedOrder.shippo_tracking_number || "")}
-                            disabled={saving || dispatchLockedByDate || !(dispatchTracking.trim() || selectedOrder.shippo_tracking_number)}
-                            className="rounded-xl bg-[#B89443] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#A58335] disabled:opacity-60"
+                          {!primaryAction && canTemporarilyMarkDelivered ? (
+                            <Button onClick={() => void applyStatus("delivered")} disabled={saving}>
+                              Mark as delivered (temporary)
+                            </Button>
+                          ) : null}
+                          {isDeliveredMode ? (
+                            <Button
+                              icon={<Archive className="h-4 w-4" />}
+                              onClick={() => void handleArchiveDeliveredOrder()}
+                              disabled={saving}
+                            >
+                              Archive delivered order
+                            </Button>
+                          ) : null}
+                          <Button
+                            variant="ghost"
+                            className="sm:ml-auto"
+                            icon={<CircleHelp className="h-4 w-4" />}
+                            onClick={() => setShowInstructions(true)}
                           >
-                            Confirm Dispatch
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-4 rounded-xl border border-[#E8DAB8] bg-white p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Packaging</p>
-                          <button
-                            type="button"
-                            onClick={() => setShowParcelSizes(true)}
-                            className="rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF8EA]"
-                          >
-                            Parcel sizes
-                          </button>
-                        </div>
-                        <div className="space-y-3">
-                          {selectedOrder.items.map((item) => (
-                            <div key={`parcel-${item.id}`} className="flex flex-col gap-3 rounded-xl border border-[#EADDBF] bg-[#FFFDF8] p-3 md:flex-row md:items-start md:justify-between">
-                              <div className="flex min-w-0 flex-1 items-center gap-3">
-                                <img loading="lazy" decoding="async"
-                                  src={item.image_url || "/images/placeholder.jpg"}
-                                  alt={item.product_name}
-                                  className="h-14 w-14 rounded-lg border border-[#E4D4AE] object-cover"
-                                />
-                                <div className="min-w-0">
-                                  <p className="truncate text-sm font-semibold text-[#2D2515]">
-                                    {item.product_name} - {item.quantity}, {item.size || "N/A"}
-                                  </p>
-                                  <p className="mt-1 text-xs text-[#7D6A45]">Colour {item.colour || "N/A"}</p>
-                                  <p className="mt-1 text-xs text-[#7D6A45]">Design type: {designTypeLabel(normalizeDesignType(item.design_type))}</p>
-                                </div>
-                              </div>
-
-                              <div className="w-full max-w-[360px] space-y-1 md:text-right">
-                                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Packaging Size</p>
-                                <p className="text-sm font-semibold text-[#2D2515]">{item.parcel_size_label || "Not set"}</p>
-                                <p className="text-xs text-[#6B5A34]">{item.parcel_size_instructions || "No instructions set."}</p>
-                              </div>
-                            </div>
-                          ))}
+                            Instructions
+                          </Button>
                         </div>
 
-                        <div className="rounded-lg bg-[#FFF8EA] px-3 py-2 text-sm text-[#6B5A34]">
-                          <p>
-                            <span className="font-semibold text-[#2D2515]">Gift Packaging:</span>{" "}
-                            {selectedOrder.gift_packaging ? "Selected" : "Not selected"} ({formatMoney(selectedOrder.gift_packaging_cost || 0)})
-                          </p>
-                          <p className="mt-1">
-                            <span className="font-semibold text-[#2D2515]">Gift Message:</span>{" "}
-                            {selectedOrder.gift_message?.trim() || "No custom gift message was left."}
-                          </p>
-                        </div>
+                        {showProductionPanel && !allItemsDone ? (
+                          <p className="text-[13px] text-admin-muted">Mark every product complete below to move to packaging.</p>
+                        ) : null}
 
-                      </div>
-                    )}
-                  </section>
-                ) : (
-                  <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr),280px]">
-                    <section className="space-y-4">
-                      {isDeliveredMode ? (
-                        <section className="rounded-2xl border border-[#CDE3B2] bg-[#F7FCEB] p-4">
-                          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#4D6E2A]">Delivery Complete</p>
-                          <h3 className="mt-2 text-lg font-bold text-[#2D2515]">Order delivered successfully</h3>
-                          <p className="mt-1 text-sm text-[#5C7332]">
-                            This order has been delivered to the customer and no further fulfilment action is required.
-                          </p>
-                          <div className="mt-4 flex flex-wrap items-center gap-2">
+                        {(selectedOrder.shippo_tracking_number || selectedOrder.tracking_url) ? (
+                          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-admin-body">
+                            <span className="inline-flex min-w-0 items-center gap-2">
+                              <Truck className="h-4 w-4 shrink-0 text-admin-muted" />
+                              <span className="min-w-0 break-all">Tracking: {selectedOrder.shippo_tracking_number}</span>
+                            </span>
                             {selectedOrder.tracking_url ? (
                               <a
                                 href={selectedOrder.tracking_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-2 rounded-lg border border-[#BFD99B] bg-white px-3 py-2 text-xs font-semibold text-[#4D6E2A] transition hover:bg-[#EEF8DE]"
+                                className="inline-flex min-h-[40px] items-center gap-1.5 font-semibold text-admin-accent underline underline-offset-4"
                               >
-                                Open Tracking
-                                <ExternalLink className="h-3.5 w-3.5" />
+                                Open tracking
+                                <ExternalLink className="h-4 w-4" />
                               </a>
                             ) : null}
-                            <button
-                              type="button"
-                              onClick={() => void handleArchiveDeliveredOrder()}
-                              disabled={saving}
-                              className="inline-flex items-center gap-2 rounded-lg bg-[#6E9A38] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#5F872F] disabled:opacity-60"
-                            >
-                              <Archive className="h-3.5 w-3.5" />
-                              Archive Delivered Order
-                            </button>
                           </div>
-                        </section>
-                      ) : (
-                        <section className="rounded-2xl border border-[#E7DCC2] bg-[#FFFEFB] p-4">
-                          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Order Items & Production Assets</p>
-                          <div className="mt-3 space-y-3">
-                            {selectedOrder.items.map((item) => (
-                              <article key={item.id} className="rounded-xl border border-[#E7DCC2] bg-white p-3">
-                                <div className="flex flex-wrap items-center gap-3">
-                                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                                    <button
-                                      type="button"
-                                      onClick={() => window.open(item.image_url || "/images/placeholder.jpg", "_blank")}
-                                      className="h-14 w-14 overflow-hidden rounded-lg border border-[#E4D4AE] bg-[#FFF9EC]"
-                                    >
-                                      <img loading="lazy" decoding="async" src={item.image_url || "/images/placeholder.jpg"} alt={item.product_name} className="h-full w-full object-cover" />
-                                    </button>
-                                    <div className="min-w-0">
-                                      <p className="truncate text-sm font-semibold text-[#2D2515]">{item.product_name}</p>
-                                      <p className="mt-1 text-xs text-[#7D6A45]">Qty {item.quantity} • Size {item.size || "N/A"} • Colour {item.colour || "N/A"}</p>
-                                      <p className="mt-1 text-xs font-semibold text-[#6A541F]">Design type: {designTypeLabel(normalizeDesignType(item.design_type))}</p>
+                        ) : null}
+                      </div>
+                    </Card>
+
+                    {showWorkspace ? (
+                      showProductionPanel ? (
+                        <Card
+                          title="Make the items"
+                          actions={<p className="text-sm text-admin-muted">{completedCount} of {productionItems.length} done</p>}
+                        >
+                          <div className="space-y-5">
+                            {pendingProductionItems.length > 0 ? (
+                              <div className="flex flex-wrap gap-2">
+                                {pendingProductionItems.map((item, index) => (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => setActiveProductionItemId(item.id)}
+                                    aria-pressed={activeProductionItem?.id === item.id}
+                                    className={chipToggleClass(activeProductionItem?.id === item.id)}
+                                  >
+                                    {index + 1}. {item.product_name} • {designTypeLabel(normalizeDesignType(item.design_type))}
+                                  </button>
+                                ))}
+                              </div>
+                            ) : null}
+
+                            {activeProductionItem || allItemsDone ? (
+                              <>
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <p className="min-w-0 text-[15px] font-semibold text-admin-ink">
+                                    {allItemsDone && !showCompletedImages
+                                      ? `All products have been marked as complete and made (${completedCount}/${productionItems.length})`
+                                      : activeProductionItem
+                                        ? `${activeProductionItem.product_name} · Qty ${activeProductionItem.quantity} · ${designTypeLabel(normalizeDesignType(activeProductionItem.design_type))}`
+                                        : "All products have been marked as complete and made"}
+                                  </p>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {allItemsDone && !showCompletedImages ? (
+                                      <Button
+                                        onClick={() => {
+                                          setShowCompletedImages(true);
+                                          setActiveProductionItemId(productionItems[0]?.id ?? null);
+                                        }}
+                                      >
+                                        Review images again
+                                      </Button>
+                                    ) : (
+                                      <>
+                                        <Button
+                                          onClick={goToPreviousProduct}
+                                          disabled={!activeProductionItem || productionItems.findIndex((item) => item.id === activeProductionItem.id) <= 0}
+                                        >
+                                          Go back
+                                        </Button>
+                                        {allItemsDone ? (
+                                          <Button onClick={() => setShowCompletedImages(false)}>Hide images</Button>
+                                        ) : (
+                                          <Button variant="primary" onClick={markCurrentProductDone} disabled={saving}>
+                                            Mark product complete
+                                          </Button>
+                                        )}
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {(!allItemsDone || showCompletedImages) && activeProductionItem ? (
+                                  <div className="space-y-4">
+                                    <div className="flex items-center gap-2">
+                                      {/* On phones the view buttons underneath do this job, so the picture gets the width. */}
+                                      <IconButton
+                                        label="Previous view"
+                                        className="hidden sm:inline-flex"
+                                        onClick={() => setActiveDesignIndex((value) => (value === 0 ? activePreviewEntries.length - 1 : value - 1))}
+                                        disabled={activePreviewEntries.length <= 1}
+                                      >
+                                        <ChevronLeft className="h-4 w-4" />
+                                      </IconButton>
+
+                                      <div className="flex min-h-[260px] min-w-0 flex-1 items-center justify-center rounded-xl bg-admin-sunken p-2 sm:min-h-[360px] sm:p-4">
+                                        {activePreview?.snapshot ? (
+                                          <FitDesignPreview
+                                            snapshot={activePreview.snapshot}
+                                            maxSize={560}
+                                            alt={`${activeProductionItem.product_name}-${activePreview.viewKey}`}
+                                          />
+                                        ) : (
+                                          <img loading="lazy" decoding="async"
+                                            src={activeProductionItem.image_url || "/images/placeholder.jpg"}
+                                            alt={activeProductionItem.product_name}
+                                            className="max-h-[360px] max-w-full rounded-lg object-contain"
+                                          />
+                                        )}
+                                      </div>
+
+                                      <IconButton
+                                        label="Next view"
+                                        className="hidden sm:inline-flex"
+                                        onClick={() => setActiveDesignIndex((value) => (value === activePreviewEntries.length - 1 ? 0 : value + 1))}
+                                        disabled={activePreviewEntries.length <= 1}
+                                      >
+                                        <ChevronRight className="h-4 w-4" />
+                                      </IconButton>
+                                    </div>
+
+                                    {activePreviewEntries.length > 0 ? (
+                                      <div className="flex flex-wrap justify-center gap-2">
+                                        {activePreviewEntries.map((entry, index) => (
+                                          <button
+                                            key={`${activeProductionItem.id}-${entry.viewKey}`}
+                                            type="button"
+                                            onClick={() => setActiveDesignIndex(index)}
+                                            aria-pressed={safeDesignIndex === index}
+                                            className={chipToggleClass(safeDesignIndex === index)}
+                                          >
+                                            {VIEW_LABELS[entry.viewKey] || entry.viewKey}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    ) : null}
+
+                                    {(activeViewAssets.length > 0 || activeViewTextAssets.length > 0) ? (
+                                      <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
+                                        {activeViewAssets.length > 0 ? (
+                                          <div className="min-w-0">
+                                            <h3 className="text-[15px] font-semibold text-admin-ink">Image files</h3>
+                                            <ul className="mt-1 divide-y divide-admin-line">
+                                              {activeViewAssets.map((asset, index) => (
+                                                <li key={asset.id} className="flex min-h-[64px] items-center gap-3 py-2.5">
+                                                  <img loading="lazy" decoding="async" src={asset.url} alt={`Asset ${index + 1}`} className="h-12 w-12 shrink-0 rounded-lg bg-admin-sunken object-cover" />
+                                                  <span className="min-w-0 flex-1 text-sm text-admin-body">Image {index + 1}</span>
+                                                  <Button
+                                                    onClick={() => {
+                                                      const link = document.createElement("a");
+                                                      link.href = asset.url;
+                                                      link.download = `${selectedOrder?.order_number || "order"}_item${activeProductionItem.id}_asset${index + 1}.png`;
+                                                      document.body.appendChild(link);
+                                                      link.click();
+                                                      link.remove();
+                                                    }}
+                                                  >
+                                                    Download
+                                                  </Button>
+                                                </li>
+                                              ))}
+                                            </ul>
+                                          </div>
+                                        ) : null}
+
+                                        {activeViewTextAssets.length > 0 ? (
+                                          <div className="min-w-0">
+                                            <h3 className="text-[15px] font-semibold text-admin-ink">Text</h3>
+                                            <ul className="mt-1 divide-y divide-admin-line">
+                                              {activeViewTextAssets.map((asset, index) => (
+                                                <li key={asset.id} className="flex items-start gap-3 py-2.5">
+                                                  <div className="min-w-0 flex-1">
+                                                    <p className="line-clamp-2 break-words text-[15px] text-admin-ink">{asset.text}</p>
+                                                    <p className="truncate text-[13px] text-admin-body">
+                                                      Font: <span style={{ fontFamily: asset.fontFamily }}>{asset.fontFamily}</span>
+                                                    </p>
+                                                    <p className="text-[13px] text-admin-muted">
+                                                      Size: {Math.round(asset.fontSize)}px • Canvas: {asset.width}x{asset.height}
+                                                    </p>
+                                                  </div>
+                                                  <Button
+                                                    icon={<Type className="h-4 w-4" />}
+                                                    onClick={async () => {
+                                                      const png = await renderTextLayerToPng(asset.layer);
+                                                      if (!png) return;
+                                                      downloadDataUrl(
+                                                        png,
+                                                        `${selectedOrder?.order_number || "order"}_item${activeProductionItem.id}_${activePreview?.viewKey || "front"}_text${index + 1}.png`
+                                                      );
+                                                    }}
+                                                  >
+                                                    Download
+                                                  </Button>
+                                                </li>
+                                              ))}
+                                            </ul>
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                    ) : null}
+
+                                    <div className="flex justify-end border-t border-admin-line pt-4">
+                                      <Button
+                                        onClick={async () => {
+                                          if (!selectedOrder || !activeProductionItem || !activePreview?.snapshot) return;
+                                          const png = await renderSnapshotToPng(activePreview.snapshot);
+                                          if (!png) return;
+                                          downloadDataUrl(
+                                            png,
+                                            `${selectedOrder.order_number}_item${activeProductionItem.id}_${activePreview.viewKey}_full-design.png`
+                                          );
+                                        }}
+                                        disabled={!activePreview?.snapshot}
+                                      >
+                                        Download full image
+                                      </Button>
                                     </div>
                                   </div>
-                                  <p className="text-xs font-semibold text-[#7B6530]">{formatMoney(item.line_total)} line total</p>
+                                ) : null}
+                              </>
+                            ) : (
+                              <p className="text-[15px] text-admin-muted">There is nothing left to make on this order.</p>
+                            )}
+                          </div>
+                        </Card>
+                      ) : showDispatchPanel ? (
+                        <Card
+                          title="Send the order"
+                          actions={
+                            <Button variant="ghost" onClick={() => setDispatchStage("idle")}>
+                              Close dispatch
+                            </Button>
+                          }
+                        >
+                          <div className="divide-y divide-admin-line">
+                            {isTimedDelivery ? (
+                              <section className="pb-5">
+                                <h3 className="text-[15px] font-semibold text-admin-ink">Timed delivery</h3>
+                                <dl className="mt-2 grid gap-3 sm:grid-cols-2">
+                                  <div>
+                                    <dt className="text-[13px] text-admin-muted">Customer selected delivery</dt>
+                                    <dd className="text-[15px] font-semibold">{formatDateOnly(selectedDeliveryDate)}</dd>
+                                  </div>
+                                  <div>
+                                    <dt className="text-[13px] text-admin-muted">Dispatch on</dt>
+                                    <dd className="text-[15px] font-semibold">{formatDateOnly(requiredShipDate)}</dd>
+                                  </div>
+                                </dl>
+                                {dispatchLockedByDate ? (
+                                  <p className="mt-3 rounded-xl bg-admin-warn-tint px-4 py-3 text-sm font-medium text-admin-warn">
+                                    Dispatch is locked until {formatDateOnly(requiredShipDate)} to meet the timed delivery date.
+                                  </p>
+                                ) : (
+                                  <p className="mt-3 text-sm text-admin-success">
+                                    Dispatch window is open. You can dispatch this timed order now.
+                                  </p>
+                                )}
+                              </section>
+                            ) : null}
+
+                            <dl className={`grid gap-3 pb-5 sm:grid-cols-3 ${isTimedDelivery ? "pt-5" : ""}`}>
+                              <div className="min-w-0">
+                                <dt className="text-[13px] text-admin-muted">Postage service</dt>
+                                <dd className="break-words text-[15px] font-semibold">{postageService}</dd>
+                              </div>
+                              <div className="min-w-0">
+                                <dt className="text-[13px] text-admin-muted">Courier</dt>
+                                <dd className="break-words text-[15px] font-semibold">{courierProvider}</dd>
+                              </div>
+                              <div>
+                                <dt className="text-[13px] text-admin-muted">Postage paid</dt>
+                                <dd className="text-[15px] font-semibold">{formatMoney(postagePricePaid)}</dd>
+                              </div>
+                            </dl>
+
+                            <section className="py-5">
+                              <h3 className="text-[15px] font-semibold text-admin-ink">Shipping label</h3>
+                              <p className="mt-0.5 text-sm text-admin-muted">
+                                Makes a Shippo label from the delivery address and fills in the tracking number.
+                              </p>
+                              <div className="mt-3 flex flex-wrap items-center gap-2">
+                                <Button
+                                  variant={hasTracking ? "secondary" : "primary"}
+                                  onClick={() => void handleGenerateLabel()}
+                                  disabled={saving}
+                                >
+                                  Generate shipping label
+                                </Button>
+                                {selectedOrder.shippo_label_url ? (
+                                  <>
+                                    <a
+                                      href={selectedOrder.shippo_label_url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className={buttonClass("secondary", "sm")}
+                                    >
+                                      Download label
+                                    </a>
+                                    <a
+                                      href={selectedOrder.shippo_label_url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className={buttonClass("secondary", "sm")}
+                                    >
+                                      Print label
+                                    </a>
+                                  </>
+                                ) : null}
+                              </div>
+                            </section>
+
+                            <Field label="Tracking number" htmlFor="dispatch-tracking" className="py-5">
+                              <Input
+                                id="dispatch-tracking"
+                                value={dispatchTracking}
+                                onChange={(event) => setDispatchTracking(event.target.value)}
+                                placeholder="Filled in when you generate a label"
+                              />
+                            </Field>
+
+                            <section className="py-5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Button onClick={() => setDropoffOpen((prev) => !prev)}>
+                                  {dropoffOpen ? "Close drop-off points" : "Find nearest drop-off points"}
+                                </Button>
+                                {dropoffOpen ? (
+                                  <Button
+                                    variant="ghost"
+                                    icon={<LocateFixed className="h-4 w-4" />}
+                                    onClick={() => void fetchDropoffPoints()}
+                                    disabled={dropoffLoading}
+                                  >
+                                    Refresh nearest points
+                                  </Button>
+                                ) : null}
+                              </div>
+
+                              {dropoffOpen ? (
+                                <>
+                                  <p className="mt-3 text-sm text-admin-body">
+                                    Nearby {courierProvider} drop-off points, based on where you are now.
+                                  </p>
+
+                                  {adminCoords ? (
+                                    <p className="mt-1 text-[13px] text-admin-muted">
+                                      Using your location: {adminCoords.lat.toFixed(4)}, {adminCoords.lng.toFixed(4)}
+                                    </p>
+                                  ) : null}
+
+                                  {dropoffLoading ? (
+                                    <p className="mt-3 text-sm text-admin-muted">Finding nearby drop-off points...</p>
+                                  ) : null}
+
+                                  {dropoffError ? (
+                                    <p className="mt-3 rounded-xl bg-admin-warn-tint px-4 py-3 text-sm font-medium text-admin-warn">{dropoffError}</p>
+                                  ) : null}
+
+                                  {!dropoffLoading && dropoffPoints.length > 0 ? (
+                                    <ul className="mt-2 divide-y divide-admin-line">
+                                      {dropoffPoints.map((point) => (
+                                        <li key={point.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
+                                          <div className="min-w-0 flex-1 basis-[220px]">
+                                            <p className="text-[15px] font-semibold text-admin-ink">{point.name}</p>
+                                            <p className="text-sm text-admin-body">{point.address}</p>
+                                            <p className="text-[13px] text-admin-muted">
+                                              {typeof point.distanceMiles === "number" ? `${point.distanceMiles.toFixed(1)} miles away` : "Nearby"}
+                                              {" · "}Hours today: {point.openingHours || "Not available"}
+                                              {typeof point.openNow === "boolean" ? ` (${point.openNow ? "Open now" : "Closed now"})` : ""}
+                                            </p>
+                                          </div>
+                                          <a href={point.mapsUrl} target="_blank" rel="noreferrer" className={buttonClass("secondary", "sm")}>
+                                            Open in Maps
+                                          </a>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  ) : null}
+                                </>
+                              ) : null}
+                            </section>
+
+                            <div className="flex justify-end pt-5">
+                              <Button
+                                variant={hasTracking ? "primary" : "secondary"}
+                                size="md"
+                                className="w-full sm:w-auto"
+                                onClick={() => void applyStatus("dispatched", dispatchTracking.trim() || selectedOrder.shippo_tracking_number || "")}
+                                disabled={saving || dispatchLockedByDate || !(dispatchTracking.trim() || selectedOrder.shippo_tracking_number)}
+                              >
+                                Confirm dispatch
+                              </Button>
+                            </div>
+                          </div>
+                        </Card>
+                      ) : (
+                        <Card title="Pack the items" actions={<Button onClick={() => setShowParcelSizes(true)}>Parcel sizes</Button>}>
+                          <ul className="divide-y divide-admin-line">
+                            {selectedOrder.items.map((item) => (
+                              <li key={`parcel-${item.id}`} className="flex gap-4 py-4 first:pt-0">
+                                <img loading="lazy" decoding="async"
+                                  src={item.image_url || "/images/placeholder.jpg"}
+                                  alt={item.product_name}
+                                  className="h-16 w-16 shrink-0 rounded-xl bg-admin-sunken object-cover"
+                                />
+                                <div className="flex min-w-0 flex-1 flex-col gap-3 md:flex-row md:gap-6">
+                                  <div className="min-w-0 md:flex-1">
+                                    <p className="text-[15px] font-semibold text-admin-ink">{item.product_name}</p>
+                                    <p className="text-sm text-admin-body">
+                                      Qty {item.quantity} · Size {item.size || "N/A"} · Colour {item.colour || "N/A"}
+                                    </p>
+                                    <p className="text-sm text-admin-muted">
+                                      Design type: {designTypeLabel(normalizeDesignType(item.design_type))}
+                                    </p>
+                                  </div>
+                                  <div className="min-w-0 md:w-[240px]">
+                                    <p className="text-[13px] text-admin-muted">Packaging size</p>
+                                    <p className="text-[15px] font-semibold text-admin-ink">{item.parcel_size_label || "Not set"}</p>
+                                    <p className="text-sm text-admin-body">{item.parcel_size_instructions || "No instructions set."}</p>
+                                  </div>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+
+                          <dl className="space-y-2 border-t border-admin-line pt-4 text-[15px]">
+                            <div>
+                              <dt className="inline font-semibold">Gift packaging: </dt>
+                              <dd className="inline">
+                                {selectedOrder.gift_packaging ? "Selected" : "Not selected"} ({formatMoney(selectedOrder.gift_packaging_cost || 0)})
+                              </dd>
+                            </div>
+                            <div className="break-words">
+                              <dt className="inline font-semibold">Gift message: </dt>
+                              <dd className="inline">{selectedOrder.gift_message?.trim() || "No custom gift message was left."}</dd>
+                            </div>
+                          </dl>
+                        </Card>
+                      )
+                    ) : (
+                      <>
+                        {!isDeliveredMode ? (
+                          <Card title="Items" padding="none">
+                            <ul className="divide-y divide-admin-line border-t border-admin-line">
+                              {selectedOrder.items.map((item) => (
+                                <li key={item.id} className="flex gap-4 px-5 py-4 sm:px-6">
                                   <button
                                     type="button"
-                                    onClick={() => setReviewingItemId(item.id)}
-                                    className="rounded-lg border border-[#D7BE84] bg-[#FFFCF4] px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF]"
+                                    onClick={() => window.open(item.image_url || "/images/placeholder.jpg", "_blank")}
+                                    aria-label={`Open picture of ${item.product_name}`}
+                                    className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-admin-sunken"
                                   >
-                                    Review design
+                                    <img loading="lazy" decoding="async" src={item.image_url || "/images/placeholder.jpg"} alt={item.product_name} className="h-full w-full object-cover" />
                                   </button>
+                                  <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+                                    <div className="min-w-0 sm:flex-1">
+                                      <p className="text-[15px] font-semibold text-admin-ink">{item.product_name}</p>
+                                      <p className="text-sm text-admin-body">
+                                        Qty {item.quantity} · Size {item.size || "N/A"} · Colour {item.colour || "N/A"}
+                                      </p>
+                                      <p className="text-sm text-admin-muted">
+                                        Design type: {designTypeLabel(normalizeDesignType(item.design_type))}
+                                      </p>
+                                      {showPackedNotes ? (
+                                        <ul className="mt-2 space-y-1 text-sm text-admin-body">
+                                          <li className="flex items-center gap-2">
+                                            <CheckCircle2 className="h-4 w-4 shrink-0 text-admin-success" />
+                                            Packed in '{item.parcel_size_label || "assigned"}' packaging.
+                                          </li>
+                                          {selectedOrder.gift_packaging ? (
+                                            <li className="flex items-center gap-2">
+                                              <CheckCircle2 className="h-4 w-4 shrink-0 text-admin-success" />
+                                              Gift wrapped{selectedOrder.gift_message?.trim() ? " with custom message." : "."}
+                                            </li>
+                                          ) : null}
+                                        </ul>
+                                      ) : null}
+                                    </div>
+                                    <div className="flex flex-wrap items-center justify-between gap-3 sm:shrink-0 sm:justify-end">
+                                      <p className="text-[15px] tabular-nums text-admin-ink">{formatMoney(item.line_total)}</p>
+                                      <Button onClick={() => setReviewingItemId(item.id)}>Review design</Button>
+                                    </div>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          </Card>
+                        ) : null}
+
+                        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:grid-cols-[repeat(2,minmax(0,1fr))] sm:items-start">
+                          <Card title="Customer and address">
+                            <div className="space-y-4">
+                              <div>
+                                <p className="break-words text-[15px] font-semibold text-admin-ink">{selectedOrder.customer_name}</p>
+                                <p className="break-all text-sm text-admin-body">
+                                  {selectedOrder.customer_email || selectedOrder.email || "No email"}
+                                </p>
+                              </div>
+                              <address className="break-words text-[15px] not-italic text-admin-body">
+                                {addressLines.map((line, index) => (
+                                  <span key={index} className="block">{line}</span>
+                                ))}
+                              </address>
+                              <dl className="grid grid-cols-2 gap-3 text-sm">
+                                <div className="min-w-0">
+                                  <dt className="text-[13px] text-admin-muted">First name</dt>
+                                  <dd className="break-words">{selectedOrder.first_name || "N/A"}</dd>
                                 </div>
-                                {showPackedNotes ? (
-                                  <ul className="mt-3 space-y-1 text-xs text-[#6B5A34]">
-                                    <li className="flex items-center gap-1.5">
-                                      <CheckCircle2 className="h-3.5 w-3.5 text-[#4D7A2E]" />
-                                      Packed in '{item.parcel_size_label || "assigned"}' packaging.
-                                    </li>
-                                    {selectedOrder.gift_packaging ? (
-                                      <li className="flex items-center gap-1.5">
-                                        <CheckCircle2 className="h-3.5 w-3.5 text-[#4D7A2E]" />
-                                        Gift wrapped{selectedOrder.gift_message?.trim() ? " with custom message." : "."}
-                                      </li>
-                                    ) : null}
-                                  </ul>
-                                ) : null}
-                              </article>
-                            ))}
-                          </div>
-                        </section>
-                      )}
-                    </section>
+                                <div className="min-w-0">
+                                  <dt className="text-[13px] text-admin-muted">Last name</dt>
+                                  <dd className="break-words">{selectedOrder.last_name || "N/A"}</dd>
+                                </div>
+                              </dl>
+                              {selectedOrder.user?.id ? (
+                                <Link href={`/admin/users/${selectedOrder.user.id}`} target="_blank" className={buttonClass("secondary", "sm")}>
+                                  <UserRound className="h-4 w-4" />
+                                  Open customer profile
+                                </Link>
+                              ) : (
+                                <p className="text-sm text-admin-muted">Guest account</p>
+                              )}
+                            </div>
+                          </Card>
 
-                    <aside className="space-y-4">
-                      <section className="rounded-2xl border border-[#E7DCC2] bg-[#FFFEFB] p-4">
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Customer</p>
-                        <p className="mt-2 text-sm font-semibold text-[#2D2515]">{selectedOrder.customer_name}</p>
-                        <p className="mt-1 text-xs text-[#6B5A34]">Email: {selectedOrder.customer_email || selectedOrder.email || "No email"}</p>
-                        <p className="mt-1 text-xs text-[#6B5A34]">First name: {selectedOrder.first_name || "N/A"}</p>
-                        <p className="mt-1 text-xs text-[#6B5A34]">Last name: {selectedOrder.last_name || "N/A"}</p>
-                        {selectedOrder.user?.id ? (
-                          <Link
-                            href={`/admin/users/${selectedOrder.user.id}`}
-                            target="_blank"
-                            className="mt-3 inline-flex items-center gap-2 rounded-lg border border-[#D7BE84] bg-white px-3 py-1.5 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF8EA]"
-                          >
-                            <UserRound className="h-3.5 w-3.5" />
-                            Open User Profile
-                          </Link>
-                        ) : (
-                          <p className="mt-2 rounded-lg border border-[#E7DCC2] bg-[#FFF9EB] px-2 py-1 text-xs font-semibold text-[#7B6530]">
-                            Guest account
-                          </p>
-                        )}
-                        <p className="mt-3 text-xs text-[#6B5A34]">
-                          {selectedOrder.address_line1}
-                          {selectedOrder.address_line2 ? `, ${selectedOrder.address_line2}` : ""}, {selectedOrder.city}, {selectedOrder.postcode}, {selectedOrder.country}
-                        </p>
-                      </section>
-
-                      <section className="rounded-2xl border border-[#E7DCC2] bg-[#FFFEFB] p-4">
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Price Breakdown</p>
-                        <div className="mt-2 space-y-1 text-sm text-[#6E5F41]">
-                          <p className="flex justify-between"><span>Subtotal</span><span>{formatMoney(selectedOrder.subtotal)}</span></p>
-                          <p className="flex justify-between"><span>Discount</span><span>-{formatMoney(selectedOrder.discount_amount)}</span></p>
-                          <p className="flex justify-between"><span>VAT</span><span>{formatMoney(selectedOrder.vat)}</span></p>
-                          <p className="flex justify-between"><span>Shipping</span><span>{formatMoney(selectedOrder.shipping)}</span></p>
-                          <p className="mt-2 flex justify-between border-t border-[#EFE2C4] pt-2 text-base font-bold text-[#2D2516]"><span>Total</span><span>{formatMoney(selectedOrder.total)}</span></p>
+                          <Card title="Price breakdown">
+                            <dl className="space-y-2.5 text-[15px] tabular-nums text-admin-body">
+                              {[
+                                ["Subtotal", formatMoney(selectedOrder.subtotal)],
+                                ["Discount", `-${formatMoney(selectedOrder.discount_amount)}`],
+                                ["VAT", formatMoney(selectedOrder.vat)],
+                                ["Shipping", formatMoney(selectedOrder.shipping)],
+                              ].map(([label, value]) => (
+                                <div key={label} className="flex justify-between gap-3">
+                                  <dt>{label}</dt>
+                                  <dd>{value}</dd>
+                                </div>
+                              ))}
+                              <div className="flex justify-between gap-3 border-t border-admin-line pt-3 text-lg font-semibold text-admin-ink">
+                                <dt>Total</dt>
+                                <dd>{formatMoney(selectedOrder.total)}</dd>
+                              </div>
+                            </dl>
+                          </Card>
                         </div>
-                      </section>
 
-                      {!isDeliveredMode ? (
-                        <section className="rounded-2xl border border-[#E7DCC2] bg-[#FFFEFB] p-4">
-                          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Need Clarification?</p>
-                          <input
-                            value={messageSubject}
-                            onChange={(event) => setMessageSubject(event.target.value)}
-                            placeholder="Subject (optional)"
-                            className="mt-2 h-10 w-full rounded-xl border border-[#E1D4B8] bg-white px-3 text-sm outline-none focus:border-[#C9A85B]"
-                          />
-                          <textarea
-                            value={messageBody}
-                            onChange={(event) => setMessageBody(event.target.value)}
-                            rows={4}
-                            placeholder="Ask the customer for any missing details..."
-                            className="mt-2 w-full rounded-xl border border-[#E1D4B8] bg-white px-3 py-2 text-sm outline-none focus:border-[#C9A85B]"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => void handleSendMessage()}
-                            disabled={saving || !messageBody.trim()}
-                            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-[#B89443] px-3 py-2 text-sm font-semibold text-white transition hover:bg-[#A58335] disabled:opacity-60"
-                          >
-                            <Send className="h-4 w-4" />
-                            Send Message
-                          </button>
-                        </section>
-                      ) : null}
-                    </aside>
-                  </div>
+                        {!isDeliveredMode ? (
+                          <Card title="Message the customer">
+                            <div className="space-y-3">
+                              <Input
+                                value={messageSubject}
+                                onChange={(event) => setMessageSubject(event.target.value)}
+                                placeholder="Subject (optional)"
+                                aria-label="Subject"
+                              />
+                              <Textarea
+                                value={messageBody}
+                                onChange={(event) => setMessageBody(event.target.value)}
+                                rows={4}
+                                placeholder="Ask the customer for any missing details..."
+                                aria-label="Message"
+                              />
+                              <Button
+                                icon={<Send className="h-4 w-4" />}
+                                onClick={() => void handleSendMessage()}
+                                disabled={saving || !messageBody.trim()}
+                              >
+                                Send message
+                              </Button>
+                            </div>
+                          </Card>
+                        ) : null}
+                      </>
+                    )}
+                  </>
                 )}
               </div>
-            )}
-          </section>
-        </div>
-        
+            </div>
 
-        {notice ? (
-          <div className="rounded-xl border border-[#D8C79F] bg-[#FFF8E8] px-3 py-2 text-sm font-semibold text-[#7B6530]">{notice}</div>
-        ) : null}
-
-        {error ? (
-          <div className="rounded-xl border border-[#F4C7C1] bg-[#FFF2F1] px-3 py-2 text-sm font-semibold text-[#9F3126]">
-            <span className="inline-flex items-center gap-2">
-              <CircleAlert className="h-4 w-4" />
-              {error}
-            </span>
-          </div>
-        ) : null}
-
-        <div className="rounded-2xl border border-[#E7DCC2] bg-white px-4 py-3 text-xs text-[#7D6A45]">
-          <p className="inline-flex items-center gap-2 font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">
-            <Sparkles className="h-4 w-4" />
-            Admin Process Checklist
-          </p>
-          <p className="mt-1">Review design assets, start production, pack, dispatch with tracking, and let courier sync delivery automatically.</p>
-        </div>
-        </>
-        ) : (
-          <AdminOrderReturnsPanel />
+            <p className={`text-[13px] text-admin-muted ${orderOpenOnSmall ? "hidden xl:block" : ""}`}>
+              How orders work: check the designs, start production, pack, then dispatch with tracking. The courier updates delivery automatically.
+            </p>
+          </>
         )}
-      </div>
+      </AdminPage>
 
-      {activeAdminSection === "orders" && showInstructions ? (
-        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/45 p-4">
-          <div className="w-full max-w-xl rounded-2xl border border-[#E8DAB8] bg-white p-5 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Fulfilment Instructions</p>
-                <h3 className="mt-1 text-lg font-bold text-[#2D2515]">Order Processing Steps</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowInstructions(false)}
-                className="rounded-lg border border-[#E1D4B8] px-2 py-1 text-xs font-semibold text-[#7B6530] hover:bg-[#FFF8EA]"
-              >
-                Close
-              </button>
-            </div>
-            <div className="mt-3 space-y-2 text-sm text-[#6B5A34]">
-              <p>1. Check order details and confirm product customisation.</p>
-              <p>2. Press Start Production to enter the production workspace.</p>
-              <p>3. Review each item design and mark each product done.</p>
-              <p>4. Confirm all produced items are present and quality checked.</p>
-              <p>5. Fold and pack each item securely.</p>
-              <p>6. Add invoice and dispatch documents.</p>
-              <p>7. Seal parcel and proceed to dispatch with tracking.</p>
-            </div>
-          </div>
-        </div>
+      {activeAdminSection === "orders" ? (
+        <FloatingNotices notice={notice} error={error} onDismissNotice={() => setNotice(null)} />
       ) : null}
 
-      {activeAdminSection === "orders" && showParcelSizes ? (
-        <div className="fixed inset-0 z-[131] flex items-center justify-center bg-black/45 p-4">
-          <div className="w-full max-w-3xl rounded-2xl border border-[#E8DAB8] bg-white p-5 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Parcel Sizes</p>
-                <h3 className="mt-1 text-lg font-bold text-[#2D2515]">Packaging Guidance</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowParcelSizes(false)}
-                className="rounded-lg border border-[#E1D4B8] px-2 py-1 text-xs font-semibold text-[#7B6530] hover:bg-[#FFF8EA]"
-              >
-                Close
-              </button>
+      <Dialog
+        open={activeAdminSection === "orders" && showInstructions}
+        onClose={() => setShowInstructions(false)}
+        title="How to process an order"
+      >
+        <ol className="list-decimal space-y-3 pl-5 text-[15px] text-admin-body">
+          <li>Check order details and confirm product customisation.</li>
+          <li>Press Start production to begin making the order.</li>
+          <li>Review each item design and mark each product complete.</li>
+          <li>Confirm all produced items are present and quality checked.</li>
+          <li>Fold and pack each item securely.</li>
+          <li>Add invoice and dispatch documents.</li>
+          <li>Seal parcel and proceed to dispatch with tracking.</li>
+        </ol>
+      </Dialog>
+
+      <Dialog
+        open={activeAdminSection === "orders" && showParcelSizes}
+        onClose={() => setShowParcelSizes(false)}
+        title="Parcel sizes"
+        size="lg"
+      >
+        <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
+          {Object.entries(PARCEL_SIZE_PRESETS).map(([key, preset]) => (
+            <div key={key}>
+              <img loading="lazy" decoding="async" src={preset.image} alt={`${preset.label} parcel`} className="h-28 w-full rounded-xl bg-admin-sunken object-contain p-2" />
+              <p className="mt-2 text-[15px] font-semibold text-admin-ink">{preset.label}</p>
+              <p className="text-sm text-admin-muted">{preset.description}</p>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {Object.entries(PARCEL_SIZE_PRESETS).map(([key, preset]) => (
-                <div key={key} className="rounded-xl border border-[#E7DCC2] bg-[#FFFEFB] p-3">
-                  <img loading="lazy" decoding="async" src={preset.image} alt={`${preset.label} parcel`} className="h-24 w-full rounded-lg object-contain" />
-                  <p className="mt-2 text-sm font-semibold text-[#2D2515]">{preset.label}</p>
-                  <p className="mt-1 text-xs text-[#6B5A34]">{preset.description}</p>
-                </div>
-              ))}
-            </div>
-          </div>
+          ))}
         </div>
-      ) : null}
+      </Dialog>
 
       {activeAdminSection === "orders" && reviewingItem ? (
-        <div className="fixed inset-0 z-[132] flex items-center justify-center bg-black/50 p-2 sm:p-4">
-          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#E8DAB8] bg-white p-3 shadow-xl sm:p-4">
-            <div className="mb-3 flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Review Design</p>
-                <h3 className="mt-1 text-base font-bold text-[#2D2515]">
-                  {reviewingItem.product_name} • {designTypeLabel(normalizeDesignType(reviewingItem.design_type))}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReviewingItemId(null)}
-                className="rounded-lg border border-[#E1D4B8] px-2 py-1 text-xs font-semibold text-[#7B6530] hover:bg-[#FFF8EA]"
-              >
-                Close
-              </button>
-            </div>
-
-            <div className="flex min-h-0 flex-1 items-center justify-center gap-2">
-              <button
-                type="button"
-                disabled={reviewingEntries.length <= 1}
-                onClick={() => setReviewDesignIndex((value) => (value === 0 ? reviewingEntries.length - 1 : value - 1))}
-                className="rounded-lg border border-[#D7BE84] bg-white p-2 text-[#7B6530] disabled:opacity-50"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-
-              <div className="flex h-[min(62vh,520px)] min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-[#E7DCC2] bg-[#FFFDF8] p-2 sm:h-[min(68vh,620px)]">
-                {reviewingEntry ? (
-                  <DesignPreview
-                    snapshot={reviewingEntry.snapshot}
-                    width={reviewPreviewWidth}
-                    alt={`${reviewingItem.product_name}-${reviewingEntry.viewKey}`}
-                  />
-                ) : (
-                  <img loading="lazy" decoding="async"
-                    src={reviewingItem.image_url || "/images/placeholder.jpg"}
-                    alt={reviewingItem.product_name}
-                    className="max-h-full w-auto rounded-lg object-contain"
-                  />
-                )}
-              </div>
-
-              <button
-                type="button"
-                disabled={reviewingEntries.length <= 1}
-                onClick={() => setReviewDesignIndex((value) => (value === reviewingEntries.length - 1 ? 0 : value + 1))}
-                className="rounded-lg border border-[#D7BE84] bg-white p-2 text-[#7B6530] disabled:opacity-50"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-
-            {reviewingEntry ? (
-              <div className="mt-3 flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-[#7B6530]">
-                  View: {VIEW_LABELS[reviewingEntry.viewKey] || reviewingEntry.viewKey}
-                </p>
-                <button
-                  type="button"
+        <Dialog
+          open
+          onClose={() => setReviewingItemId(null)}
+          title={reviewingItem.product_name}
+          description={designTypeLabel(normalizeDesignType(reviewingItem.design_type))}
+          size="lg"
+          footer={
+            reviewingEntry ? (
+              <>
+                <div className="mr-auto flex items-center gap-2">
+                  <IconButton
+                    label="Previous view"
+                    disabled={reviewingEntries.length <= 1}
+                    onClick={() => setReviewDesignIndex((value) => (value === 0 ? reviewingEntries.length - 1 : value - 1))}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </IconButton>
+                  <p className="min-w-[72px] text-center text-sm font-medium text-admin-body">
+                    {VIEW_LABELS[reviewingEntry.viewKey] || reviewingEntry.viewKey}
+                  </p>
+                  <IconButton
+                    label="Next view"
+                    disabled={reviewingEntries.length <= 1}
+                    onClick={() => setReviewDesignIndex((value) => (value === reviewingEntries.length - 1 ? 0 : value + 1))}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </IconButton>
+                </div>
+                <Button
                   onClick={async () => {
                     if (!selectedOrder) return;
                     const png = await renderSnapshotToPng(reviewingEntry.snapshot);
@@ -1880,28 +1766,41 @@ function OrdersWorkspace() {
                       `${selectedOrder.order_number}_item${reviewingItem.id}_${reviewingEntry.viewKey}_design.png`
                     );
                   }}
-                  className="rounded-lg border border-[#D7BE84] bg-white px-2.5 py-1 text-xs font-semibold text-[#7B6530] transition hover:bg-[#FFF4DF]"
                 >
                   Download PNG
-                </button>
-              </div>
-            ) : null}
+                </Button>
+              </>
+            ) : undefined
+          }
+        >
+          <div className="h-[min(55vh,520px)] rounded-xl bg-admin-sunken p-2">
+            {reviewingEntry ? (
+              <FitDesignPreview
+                snapshot={reviewingEntry.snapshot}
+                maxSize={650}
+                fillHeight
+                alt={`${reviewingItem.product_name}-${reviewingEntry.viewKey}`}
+              />
+            ) : (
+              <img loading="lazy" decoding="async"
+                src={reviewingItem.image_url || "/images/placeholder.jpg"}
+                alt={reviewingItem.product_name}
+                className="h-full w-full rounded-lg object-contain"
+              />
+            )}
           </div>
-        </div>
+        </Dialog>
       ) : null}
-    </div>
+    </>
   );
 }
 
 export default function AdminOrdersPage() {
   return (
-    <AuthenticatedLayout>
-      <AdminTopNav />
-      <AdminOrdersProvider>
-        <AdminOrderReturnsProvider>
-          <OrdersWorkspace />
-        </AdminOrderReturnsProvider>
-      </AdminOrdersProvider>
-    </AuthenticatedLayout>
+    <AdminOrdersProvider>
+      <AdminOrderReturnsProvider>
+        <OrdersWorkspace />
+      </AdminOrderReturnsProvider>
+    </AdminOrdersProvider>
   );
 }

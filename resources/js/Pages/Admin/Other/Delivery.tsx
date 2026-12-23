@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
-import { Check, ChevronDown, Plus, RefreshCw, Truck } from "lucide-react";
+import { ChevronDown, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import {
   AdminPage,
   Button,
   Card,
   Chip,
+  Field,
+  IconButton,
   Input,
   Notice,
-  PlusMinusButton,
   SaveBar,
   SectionLabel,
   Select,
@@ -22,8 +23,8 @@ import SortableList, { DragHandle } from "@/Components/Admin/SortableList";
  * Delivery — deliberately the simplest admin screen in the console.
  *
  *   1. A price list: every delivery option on one row (on/off · name · price).
- *   2. A grid of carrier tiles pulled from Shippo: tick the ones you use.
- *   3. Parcel sizes hidden under "Advanced" for the rare time they need changing.
+ *   2. The carriers pulled from Shippo: switch on the ones you use.
+ *   3. Parcel sizes, closed until the rare time they need changing.
  */
 
 type MethodKind = "standard" | "next_day" | "timed" | "collection";
@@ -147,6 +148,18 @@ const newMethod = (): DeliveryMethod => ({
   _id: localId(),
 });
 
+const parcelColumns = "md:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))_minmax(0,1.2fr)_40px]";
+
+/** One box in a parcel size. Phones show its name above it; wider screens use the column headings. */
+function ParcelCell({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block min-w-0">
+      <span className="mb-1 block text-[13px] text-admin-muted md:hidden">{label}</span>
+      {children}
+    </label>
+  );
+}
+
 export default function Delivery({ delivery, kinds }: Props) {
   const [settings, setSettings] = useState<DeliverySettings>(() => withIds(delivery));
   const [savedSnapshot, setSavedSnapshot] = useState(() => serialize(withIds(delivery)));
@@ -217,7 +230,7 @@ export default function Delivery({ delivery, kinds }: Props) {
     });
   };
 
-  // Carriers saved earlier that Shippo no longer lists still need a tile.
+  // Carriers saved earlier that Shippo no longer lists still need a row.
   const tiles = useMemo<CatalogueCarrier[]>(() => {
     const known = new Set(catalogue.map((c) => c.key));
     const extras = settings.carriers
@@ -279,26 +292,22 @@ export default function Delivery({ delivery, kinds }: Props) {
   };
 
   return (
-    <AdminPage
-      eyebrow="Other / Delivery"
-      title="Delivery"
-      description="Set the price of each delivery option and tick the carriers you post with. That's it."
-      backHref="/admin/other"
-      backLabel="Back to Other"
-    >
+    <AdminPage title="Delivery" description="What delivery costs and who you post with." backHref="/admin/other" backLabel="Settings">
       {error ? <Notice tone="error">{error}</Notice> : null}
 
       {/* 1. Delivery options ------------------------------------------------ */}
       <Card
-        title="1 · Delivery options & prices"
-        description="What customers see at checkout. Switch an option off to hide it, change the price, drag to reorder."
+        title="Delivery options"
+        description="What customers can choose at checkout, in this order."
         actions={
-          <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={addMethod}>
+          <Button icon={<Plus className="h-4 w-4" />} onClick={addMethod}>
             Add option
           </Button>
         }
+        padding="none"
       >
         <SortableList
+          className="!space-y-0 divide-y divide-admin-line border-t border-admin-line"
           items={settings.methods}
           getKey={(m) => m._id ?? m.key}
           onReorder={(next) => setSettings((prev) => ({ ...prev, methods: next }))}
@@ -306,252 +315,269 @@ export default function Delivery({ delivery, kinds }: Props) {
             const id = method._id ?? method.key;
             const advancedOpen = openAdvanced === id;
             return (
-              <div className={`rounded-2xl border bg-white transition ${method.enabled ? "border-[#EBE2CF]" : "border-dashed border-[#E3D8BE] opacity-70"}`}>
-                <div className="flex flex-wrap items-center gap-3 px-3 py-3 sm:flex-nowrap">
+              <div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-3 px-3 py-4 sm:flex-nowrap sm:gap-x-3 sm:px-4">
                   <DragHandle handleProps={dragHandleProps} />
-                  <Toggle checked={method.enabled} onChange={(next) => updateMethod(id, { enabled: next })} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <Input
-                      value={method.label}
-                      onChange={(event) => updateMethod(id, { label: event.target.value })}
-                      className="h-10 border-transparent bg-transparent px-2 text-base font-bold shadow-none hover:border-[#DCCFB4] focus:bg-white"
-                      aria-label="Delivery option name"
-                    />
-                    <Input
-                      value={method.description}
-                      onChange={(event) => updateMethod(id, { description: event.target.value })}
-                      placeholder="Short note, e.g. Delivered in 2–3 days"
-                      className="h-8 border-transparent bg-transparent px-2 py-1 text-xs text-[#6B5A34] shadow-none hover:border-[#DCCFB4] focus:bg-white"
-                      aria-label="Delivery option note"
+                  <div className="-mr-3 shrink-0">
+                    <Toggle
+                      checked={method.enabled}
+                      onChange={(next) => updateMethod(id, { enabled: next })}
+                      label={<span className="sr-only">Show {method.label} at checkout</span>}
                     />
                   </div>
-                  <div className="flex items-center gap-2">
-                    {method.kind === "collection" ? <Chip>No post</Chip> : method.kind === "timed" ? <Chip>Date picker</Chip> : method.kind === "next_day" ? <Chip>Next day</Chip> : null}
-                    <div className="relative">
-                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base font-bold text-[#8A6D2B]">£</span>
+                  <div className={`min-w-0 flex-1 ${method.enabled ? "" : "opacity-60"}`}>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <p className="break-words text-[15px] font-semibold text-admin-ink">{method.label || "Unnamed option"}</p>
+                      {method.kind === "collection" ? <Chip>No post</Chip> : method.kind === "timed" ? <Chip>Date picker</Chip> : method.kind === "next_day" ? <Chip>Next day</Chip> : null}
+                      {method.enabled ? null : <Chip>Off</Chip>}
+                    </div>
+                    {method.description ? <p className="break-words text-sm text-admin-muted">{method.description}</p> : null}
+                  </div>
+                  <div className="flex w-full items-center justify-between gap-2 pl-9 sm:w-auto sm:justify-end sm:pl-0">
+                    <div className="relative w-28">
+                      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[15px] text-admin-muted">£</span>
                       <Input
                         type="number"
                         min={0}
                         step={0.01}
                         value={method.price}
                         onChange={(event) => updateMethod(id, { price: toMoney(event.target.value, 0) })}
-                        className="h-11 w-32 pl-7 text-lg font-bold"
+                        className="pl-7 font-semibold"
                         aria-label={`${method.label} price`}
                       />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setOpenAdvanced(advancedOpen ? null : id)}
-                      className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#8A6D2B] hover:bg-[#F6EFDF]"
-                      aria-expanded={advancedOpen}
-                    >
-                      More
-                      <ChevronDown className={`h-3.5 w-3.5 transition ${advancedOpen ? "rotate-180" : ""}`} />
-                    </button>
-                    {confirmRemove === id ? (
-                      <Button variant="danger" size="xs" onClick={() => removeMethod(id)} onBlur={() => setConfirmRemove(null)}>
-                        Remove?
-                      </Button>
-                    ) : (
-                      <PlusMinusButton mode="remove" size="sm" label={`Remove ${method.label}`} onClick={() => removeMethod(id)} disabled={settings.methods.length <= 1} />
-                    )}
+                    <Button variant="ghost" onClick={() => setOpenAdvanced(advancedOpen ? null : id)} aria-expanded={advancedOpen}>
+                      Edit
+                      <ChevronDown className={`h-4 w-4 transition ${advancedOpen ? "rotate-180" : ""}`} />
+                    </Button>
                   </div>
                 </div>
 
                 {advancedOpen ? (
-                  <div className="grid gap-3 border-t border-[#F0E8D8] bg-[#FFFDF8] px-4 py-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <label className="block">
-                      <span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.1em] text-[#6B5A34]">Type</span>
-                      <Select value={method.kind} onChange={(event) => updateMethod(id, { kind: event.target.value as MethodKind })}>
-                        {kinds.map((kind) => (
-                          <option key={kind} value={kind}>
-                            {KIND_LABELS[kind]}
-                          </option>
-                        ))}
-                      </Select>
-                    </label>
-                    {method.kind === "standard" || method.kind === "next_day" ? (
-                      <label className="block">
-                        <span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.1em] text-[#6B5A34]">Arrives in (working days)</span>
-                        <div className="flex items-center gap-2">
-                          <Input type="number" min={0} max={60} value={method.eta_min_days} onChange={(event) => updateMethod(id, { eta_min_days: Math.max(0, Number(event.target.value) || 0) })} aria-label="From days" />
-                          <span className="text-xs text-[#8F8060]">to</span>
-                          <Input type="number" min={0} max={60} value={method.eta_max_days} onChange={(event) => updateMethod(id, { eta_max_days: Math.max(0, Number(event.target.value) || 0) })} aria-label="To days" />
-                        </div>
-                      </label>
-                    ) : null}
-                    {method.kind !== "collection" ? (
-                      <label className="block">
-                        <span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.1em] text-[#6B5A34]">Carrier</span>
-                        <Select value={method.carrier_key} onChange={(event) => updateMethod(id, { carrier_key: event.target.value })}>
-                          <option value="">Any ticked carrier</option>
-                          {enabledCarriers.map((carrier) => (
-                            <option key={carrier.key} value={carrier.key}>
-                              {carrier.name}
+                  <div className="space-y-6 px-5 pb-6 pt-1 sm:px-6">
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <Field label="Name" htmlFor={`${id}-name`} className="min-w-0">
+                        <Input id={`${id}-name`} value={method.label} onChange={(event) => updateMethod(id, { label: event.target.value })} />
+                      </Field>
+                      <Field label="Short note" htmlFor={`${id}-note`} className="min-w-0">
+                        <Input
+                          id={`${id}-note`}
+                          value={method.description}
+                          onChange={(event) => updateMethod(id, { description: event.target.value })}
+                          placeholder="e.g. Delivered in 2–3 days"
+                        />
+                      </Field>
+                      <Field label="Type" htmlFor={`${id}-type`} className="min-w-0">
+                        <Select id={`${id}-type`} value={method.kind} onChange={(event) => updateMethod(id, { kind: event.target.value as MethodKind })}>
+                          {kinds.map((kind) => (
+                            <option key={kind} value={kind}>
+                              {KIND_LABELS[kind]}
                             </option>
                           ))}
                         </Select>
-                      </label>
-                    ) : null}
-                    {method.kind === "next_day" ? (
-                      <label className="block">
-                        <span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.1em] text-[#6B5A34]">Order before</span>
-                        <Select value={method.cutoff_hour} onChange={(event) => updateMethod(id, { cutoff_hour: Number(event.target.value) })}>
-                          {Array.from({ length: 24 }).map((_, hour) => (
-                            <option key={hour} value={hour}>
-                              {String(hour).padStart(2, "0")}:00
-                            </option>
-                          ))}
-                        </Select>
-                      </label>
-                    ) : null}
-                    <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-4">
-                      <Toggle size="sm" checked={method.free_for_members} onChange={(next) => updateMethod(id, { free_for_members: next })} label="Free for members" />
+                      </Field>
+                      {method.kind === "standard" || method.kind === "next_day" ? (
+                        <Field label="Arrives in (working days)" className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <Input type="number" min={0} max={60} value={method.eta_min_days} onChange={(event) => updateMethod(id, { eta_min_days: Math.max(0, Number(event.target.value) || 0) })} aria-label="From days" />
+                            <span className="text-sm text-admin-muted">to</span>
+                            <Input type="number" min={0} max={60} value={method.eta_max_days} onChange={(event) => updateMethod(id, { eta_max_days: Math.max(0, Number(event.target.value) || 0) })} aria-label="To days" />
+                          </div>
+                        </Field>
+                      ) : null}
+                      {method.kind !== "collection" ? (
+                        <Field label="Carrier" htmlFor={`${id}-carrier`} className="min-w-0">
+                          <Select id={`${id}-carrier`} value={method.carrier_key} onChange={(event) => updateMethod(id, { carrier_key: event.target.value })}>
+                            <option value="">Any carrier you use</option>
+                            {enabledCarriers.map((carrier) => (
+                              <option key={carrier.key} value={carrier.key}>
+                                {carrier.name}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                      ) : null}
+                      {method.kind === "next_day" ? (
+                        <Field label="Order before" htmlFor={`${id}-cutoff`} className="min-w-0">
+                          <Select id={`${id}-cutoff`} value={method.cutoff_hour} onChange={(event) => updateMethod(id, { cutoff_hour: Number(event.target.value) })}>
+                            {Array.from({ length: 24 }).map((_, hour) => (
+                              <option key={hour} value={hour}>
+                                {String(hour).padStart(2, "0")}:00
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                      ) : null}
+                    </div>
+
+                    <div className="space-y-4">
+                      <Toggle checked={method.free_for_members} onChange={(next) => updateMethod(id, { free_for_members: next })} label="Free for members" />
                       {method.kind !== "collection" && method.kind !== "timed" ? (
                         <Toggle
-                          size="sm"
                           checked={method.price_mode === "live"}
                           onChange={(next) => updateMethod(id, { price_mode: next ? "live" : "fixed" })}
                           label="Charge the carrier's live rate instead of the price above"
-                          description="Uses Shippo's quote for the address; falls back to your price if none is returned."
+                          description="Uses Shippo's quote for the address. If there is none, your price is used."
                         />
                       ) : null}
                       {method.kind === "next_day" ? (
                         <Toggle
-                          size="sm"
                           checked={method.require_carrier_service}
                           onChange={(next) => updateMethod(id, { require_carrier_service: next })}
                           label="Only offer when a carrier confirms a next-day service"
                         />
                       ) : null}
                     </div>
+
+                    <Button
+                      variant={confirmRemove === id ? "danger" : "dangerGhost"}
+                      icon={<Trash2 className="h-4 w-4" />}
+                      onClick={() => removeMethod(id)}
+                      onBlur={() => setConfirmRemove(null)}
+                      disabled={settings.methods.length <= 1}
+                    >
+                      {confirmRemove === id ? "Yes, remove it" : "Remove option"}
+                    </Button>
                   </div>
                 ) : null}
               </div>
             );
           }}
         />
-        <p className="mt-3 text-xs text-[#8F8060]">Members see "Free with membership" on any option marked free for members. Prices apply the moment you save.</p>
+        <p className="border-t border-admin-line px-5 py-4 text-[13px] text-admin-muted sm:px-6">
+          Members see "Free with membership" on options marked free for members.
+        </p>
       </Card>
 
       {/* 2. Carriers ---------------------------------------------------------- */}
       <Card
-        title="2 · Carriers you post with"
+        title="Carriers you post with"
         description={
           shippoConnected
-            ? "Pulled from your Shippo account. Tick a carrier to use it for labels and live rates."
-            : "Tick the carriers you use. Connect a Shippo key to see the accounts linked to it."
+            ? "From your Shippo account. Labels and live rates only use the ones switched on."
+            : "Switch on the ones you use. Connect a Shippo key to see your linked accounts."
         }
         actions={
-          <Button variant="ghost" size="sm" icon={<RefreshCw className={`h-4 w-4 ${catalogueLoading ? "animate-spin" : ""}`} />} onClick={loadCarriers} disabled={catalogueLoading}>
+          <Button variant="ghost" icon={<RefreshCw className={`h-4 w-4 ${catalogueLoading ? "animate-spin" : ""}`} />} onClick={loadCarriers} disabled={catalogueLoading}>
             Refresh
           </Button>
         }
       >
         {catalogueLoading && tiles.length === 0 ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <div key={index} className="h-24 animate-pulse rounded-2xl bg-[#F3EDDF]" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div key={index} className="h-11 animate-pulse rounded-xl bg-admin-sunken" />
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {tiles.map((entry) => {
-              const on = carrierEnabled(entry.key);
-              return (
-                <button
-                  key={entry.key}
-                  type="button"
-                  onClick={() => toggleCarrier(entry)}
-                  aria-pressed={on}
-                  className={`relative flex flex-col items-center justify-center gap-2 rounded-2xl border p-4 text-center transition ${
-                    on ? "border-[#1F1A12] bg-[#FFF8E7] shadow-sm" : "border-[#EBE2CF] bg-white hover:border-[#C6A75E]"
-                  }`}
-                >
-                  <span
-                    className={`absolute right-2.5 top-2.5 inline-flex h-5 w-5 items-center justify-center rounded-full border ${
-                      on ? "border-[#1F1A12] bg-[#1F1A12] text-white" : "border-[#DCCFB4] bg-white"
-                    }`}
-                    aria-hidden="true"
-                  >
-                    {on ? <Check className="h-3 w-3" strokeWidth={3} /> : null}
-                  </span>
-                  {entry.logo_url ? (
-                    <img src={entry.logo_url} alt="" className="h-10 w-10 rounded-lg bg-white object-contain" />
-                  ) : (
-                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#F6EFDF] text-sm font-black text-[#8A6D2B]">{initials(entry.name)}</span>
-                  )}
-                  <span className="text-sm font-bold text-[#1F1A13]">{entry.name}</span>
-                  {entry.connected ? <Chip tone="success">Shippo</Chip> : null}
-                </button>
-              );
-            })}
-          </div>
+          <ul className="grid gap-x-8 gap-y-2 sm:grid-cols-2">
+            {tiles.map((entry) => (
+              <li key={entry.key} className="flex min-h-[48px] min-w-0 items-center">
+                <Toggle
+                  checked={carrierEnabled(entry.key)}
+                  onChange={() => toggleCarrier(entry)}
+                  label={
+                    <span className="flex items-center gap-2.5">
+                      {entry.logo_url ? (
+                        <img src={entry.logo_url} alt="" className="h-7 w-7 shrink-0 rounded-md bg-white object-contain" />
+                      ) : (
+                        <span aria-hidden="true" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-admin-sunken text-[13px] font-semibold text-admin-body">
+                          {initials(entry.name)}
+                        </span>
+                      )}
+                      <span>{entry.name}</span>
+                      {entry.connected ? <Chip tone="success">Shippo</Chip> : null}
+                    </span>
+                  }
+                />
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
 
-      {/* 3. Parcel sizes (advanced) ------------------------------------------ */}
-      <Card padding="sm">
-        <button type="button" onClick={() => setShowParcels((v) => !v)} className="flex w-full items-center justify-between gap-3 px-1 py-1 text-left" aria-expanded={showParcels}>
-          <span>
-            <span className="block text-base font-bold text-[#1F1A13]">Advanced · Parcel sizes</span>
-            <span className="block text-sm text-[#6B5A34]">The parcel sizes you can pick when adding a product. Sensible defaults are set for every carrier.</span>
+      {/* 3. Parcel sizes ------------------------------------------------------- */}
+      <Card padding="none">
+        <button
+          type="button"
+          onClick={() => setShowParcels((v) => !v)}
+          className="flex w-full items-center justify-between gap-3 rounded-2xl px-5 py-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-admin-gold sm:px-6"
+          aria-expanded={showParcels}
+        >
+          <span className="min-w-0">
+            <span className="block text-[17px] font-semibold text-admin-ink">Parcel sizes</span>
+            <span className="block text-sm text-admin-muted">The sizes you can pick when adding a product. Defaults are already set.</span>
           </span>
-          <ChevronDown className={`h-5 w-5 shrink-0 text-[#8A6D2B] transition ${showParcels ? "rotate-180" : ""}`} />
+          <ChevronDown className={`h-5 w-5 shrink-0 text-admin-muted transition ${showParcels ? "rotate-180" : ""}`} />
         </button>
 
         {showParcels ? (
-          <div className="mt-4 space-y-5">
-            {enabledCarriers.length === 0 ? <Notice>Tick a carrier above first.</Notice> : null}
+          <div className="space-y-8 border-t border-admin-line px-5 py-5 sm:px-6">
+            {enabledCarriers.length === 0 ? <Notice>Switch on a carrier above first.</Notice> : null}
             {enabledCarriers.map((carrier) => {
               const options = settings.parcel_options.filter((o) => o.carrier_key === carrier.key);
               return (
                 <div key={carrier.key}>
-                  <div className="mb-2 flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-3">
                     <SectionLabel>{carrier.name}</SectionLabel>
-                    <Button size="xs" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => addParcel(carrier.key)}>
+                    <Button icon={<Plus className="h-4 w-4" />} onClick={() => addParcel(carrier.key)}>
                       Add size
                     </Button>
                   </div>
-                  <div className="overflow-hidden rounded-xl border border-[#EBE2CF]">
-                    <div className="hidden grid-cols-[1.4fr_1fr_1fr_1fr_1fr_1.2fr_40px] gap-2 bg-[#FAF6EC] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.1em] text-[#7A6742] sm:grid">
-                      <span>Name</span>
-                      <span>Max kg</span>
-                      <span>Length cm</span>
-                      <span>Width cm</span>
-                      <span>Height cm</span>
-                      <span>Price note</span>
-                      <span />
-                    </div>
-                    {options.length === 0 ? (
-                      <p className="px-3 py-4 text-sm text-[#8F8060]">No sizes yet.</p>
-                    ) : (
-                      options.map((option) => (
-                        <div key={option._id} className="grid grid-cols-2 gap-2 border-t border-[#F0E8D8] px-3 py-2 sm:grid-cols-[1.4fr_1fr_1fr_1fr_1fr_1.2fr_40px] sm:items-center">
-                          <Input value={option.label} onChange={(event) => updateParcel(option._id!, { label: event.target.value })} className="h-9 py-1.5" aria-label="Size name" />
-                          <Input type="number" min={0.01} step={0.01} value={option.max_weight_kg} onChange={(event) => updateParcel(option._id!, { max_weight_kg: Number(event.target.value) || 0 })} className="h-9 py-1.5" aria-label="Max kg" />
-                          <Input type="number" min={0.1} step={0.1} value={option.length_cm} onChange={(event) => updateParcel(option._id!, { length_cm: Number(event.target.value) || 0 })} className="h-9 py-1.5" aria-label="Length cm" />
-                          <Input type="number" min={0.1} step={0.1} value={option.width_cm} onChange={(event) => updateParcel(option._id!, { width_cm: Number(event.target.value) || 0 })} className="h-9 py-1.5" aria-label="Width cm" />
-                          <Input type="number" min={0.1} step={0.1} value={option.height_cm} onChange={(event) => updateParcel(option._id!, { height_cm: Number(event.target.value) || 0 })} className="h-9 py-1.5" aria-label="Height cm" />
-                          <Input value={option.price_label} onChange={(event) => updateParcel(option._id!, { price_label: event.target.value })} placeholder="e.g. £2.62" className="h-9 py-1.5" aria-label="Price note" />
-                          <div className="flex justify-end">
-                            <PlusMinusButton mode="remove" size="sm" label={`Remove ${option.label}`} onClick={() => removeParcel(option._id!)} />
+                  {options.length === 0 ? (
+                    <p className="py-4 text-sm text-admin-muted">No sizes yet.</p>
+                  ) : (
+                    <>
+                      <div className={`mt-3 hidden gap-2 text-[13px] text-admin-muted md:grid ${parcelColumns}`}>
+                        <span>Name</span>
+                        <span>Max kg</span>
+                        <span>Length cm</span>
+                        <span>Width cm</span>
+                        <span>Height cm</span>
+                        <span>Price note</span>
+                        <span />
+                      </div>
+                      <div className="divide-y divide-admin-line md:divide-y-0">
+                        {options.map((option) => (
+                          <div key={option._id} className={`grid grid-cols-2 gap-3 py-4 md:items-center md:gap-2 md:py-1 ${parcelColumns}`}>
+                            <ParcelCell label="Name">
+                              <Input value={option.label} onChange={(event) => updateParcel(option._id!, { label: event.target.value })} className="md:px-2.5" aria-label="Size name" />
+                            </ParcelCell>
+                            <ParcelCell label="Max kg">
+                              <Input type="number" min={0.01} step={0.01} value={option.max_weight_kg} onChange={(event) => updateParcel(option._id!, { max_weight_kg: Number(event.target.value) || 0 })} className="md:px-2.5" aria-label="Max kg" />
+                            </ParcelCell>
+                            <ParcelCell label="Length cm">
+                              <Input type="number" min={0.1} step={0.1} value={option.length_cm} onChange={(event) => updateParcel(option._id!, { length_cm: Number(event.target.value) || 0 })} className="md:px-2.5" aria-label="Length cm" />
+                            </ParcelCell>
+                            <ParcelCell label="Width cm">
+                              <Input type="number" min={0.1} step={0.1} value={option.width_cm} onChange={(event) => updateParcel(option._id!, { width_cm: Number(event.target.value) || 0 })} className="md:px-2.5" aria-label="Width cm" />
+                            </ParcelCell>
+                            <ParcelCell label="Height cm">
+                              <Input type="number" min={0.1} step={0.1} value={option.height_cm} onChange={(event) => updateParcel(option._id!, { height_cm: Number(event.target.value) || 0 })} className="md:px-2.5" aria-label="Height cm" />
+                            </ParcelCell>
+                            <ParcelCell label="Price note">
+                              <Input value={option.price_label} onChange={(event) => updateParcel(option._id!, { price_label: event.target.value })} placeholder="e.g. £2.62" className="md:px-2.5" aria-label="Price note" />
+                            </ParcelCell>
+                            <div className="col-span-2 flex justify-end md:col-span-1">
+                              <IconButton
+                                label={`Remove ${option.label}`}
+                                onClick={() => removeParcel(option._id!)}
+                                className="!border-transparent !text-admin-muted hover:!bg-admin-danger-tint hover:!text-admin-danger"
+                              >
+                                <X className="h-4 w-4" />
+                              </IconButton>
+                            </div>
                           </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </div>
               );
             })}
           </div>
         ) : null}
       </Card>
-
-      <div className="flex items-center gap-2 text-xs text-[#8F8060]">
-        <Truck className="h-4 w-4" />
-        Checkout shows the options above in this order. Live carrier rates and labels only use ticked carriers.
-      </div>
 
       <SaveBar dirty={dirty} saving={saving} onSave={save} onDiscard={discard} label="Save delivery" note="Prices update at checkout immediately." />
     </AdminPage>

@@ -6,7 +6,7 @@ import { Head, Link, router, usePage } from "@inertiajs/react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { useCart } from "@/Context/CartContext";
 import { useWishlist } from "@/Context/WishlistContext";
-import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Heart, Plus, Sparkles, Star, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Heart, Plus, Star, X } from "lucide-react";
 import { toast } from "react-toastify";
 import SizeGuideButton from "./SizeGuide/SizeGuideButton";
 import { SizeGuideProvider, useMeasurementGroups } from "./SizeGuide/SizeGuideContext";
@@ -16,6 +16,7 @@ import GetQuoteButton from "./QuoteModal/GetQuoteButton";
 import { DESIGN_TYPE_OPTIONS, designTypeLabel, normalizeDesignType, type DesignType } from "@/Utils/designType";
 import { executeRecaptcha } from "@/Utils/recaptcha";
 import VariantStudio from "./Admin/VariantStudio";
+import { BuilderSaved, BuilderToolbar } from "./Admin/BuilderToolbar";
 import {
   MANUAL_PARCEL_KEY,
   colourHex,
@@ -1466,56 +1467,13 @@ export default function ProductLayout({ product, recommendedProducts = [], isPre
         >
           <div className="w-full pb-16 pt-6">
           {isAdminEditor ? (
-            <div className="mx-4 mb-4 rounded-2xl border-2 border-[#C8951E] bg-[#FFF8E8] p-4 sm:mx-6 lg:mx-10">
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#8A5F00]">Admin Only</p>
-              <h2 className="mt-1 text-lg font-extrabold text-[#2A241B]">PRODUCT EDIT MODE</h2>
-              <div className="mt-3 grid max-w-[520px] grid-cols-1 gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAdminPremadeEditor(false)}
-                  className={`rounded-xl border px-3 py-2 text-sm font-semibold transition ${
-                    !isAdminPremadeEditor
-                      ? "border-[#A77A16] bg-[#FDE9BA] text-[#3A2A11]"
-                      : "border-[#D7BE84] bg-[#FFFCF4] text-[#7B6530]"
-                  }`}
-                >
-                  Designable Product
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsAdminPremadeEditor(true)}
-                  className={`rounded-xl border px-3 py-2 text-sm font-semibold transition ${
-                    isAdminPremadeEditor
-                      ? "border-[#A77A16] bg-[#FDE9BA] text-[#3A2A11]"
-                      : "border-[#D7BE84] bg-[#FFFCF4] text-[#7B6530]"
-                  }`}
-                >
-                  Pre-made Design
-                </button>
-              </div>
-              <p className="mt-1 text-sm text-[#5D4A1E]">
-                {isAdminPremadeEditor
-                  ? "Pre-made mode: set product details, colours, sizes, quantities, and parcel dimensions, then save."
-                  : "First set product details, colours, sizes, quantities, dimensions, then set restricted box size for each image, then save."}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsVariantModalOpen(true)}
-                  className="rounded-xl border border-[#D7BE84] bg-[#FFFCF4] px-4 py-2 text-sm font-semibold text-[#7B6530]"
-                >
-                  Colours, sizes, quantities & parcels
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveAdminProduct}
-                  disabled={adminSaving}
-                  className="rounded-xl bg-[#1F1A12] px-4 py-2 text-sm font-semibold uppercase tracking-[0.1em] text-white transition hover:bg-[#372D1C] disabled:cursor-not-allowed disabled:opacity-65"
-                >
-                  {adminSaving ? "Saving..." : "Save Product"}
-                </button>
-              </div>
-            </div>
+            <BuilderToolbar
+              premade={isAdminPremadeEditor}
+              onPremadeChange={setIsAdminPremadeEditor}
+              onOpenOptions={() => setIsVariantModalOpen(true)}
+              onSave={handleSaveAdminProduct}
+              saving={adminSaving}
+            />
           ) : null}
           {!isAdminEditor && isAdminUser ? (
             <div className="mx-4 mb-4 flex justify-end sm:mx-6 lg:mx-10">
@@ -1607,9 +1565,9 @@ export default function ProductLayout({ product, recommendedProducts = [], isPre
                   >
                     <div className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center text-[#8A5F00]">
                       <Plus className="h-8 w-8" />
-                      <p className="mt-2 text-xs font-bold uppercase tracking-[0.12em]">Upload Images</p>
+                      <p className="mt-2 text-[15px] font-semibold">Upload pictures</p>
                       <p className="mt-1 text-sm font-semibold">{uploadingImage ? "Uploading..." : "Click to add images"}</p>
-                      <p className="mt-1 text-[11px]">Same size as product image cards</p>
+                      
                     </div>
                   </button>
                 </div>
@@ -2323,79 +2281,12 @@ export default function ProductLayout({ product, recommendedProducts = [], isPre
         ) : null}
 
         {isAdminEditor && adminSaveSuccess ? (
-          <div className="fixed inset-0 z-[140] flex items-center justify-center bg-[#120E08]/70 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">
-            <div className="w-full max-w-2xl overflow-hidden rounded-3xl border border-[#E7D4A4] bg-gradient-to-br from-[#FFF7E6] via-[#FFFDF7] to-[#FBECD2] shadow-[0_35px_80px_rgba(26,20,12,0.45)]">
-              <div className="relative px-6 pb-7 pt-8 text-center sm:px-10">
-                <div className="pointer-events-none absolute -left-10 top-4 h-40 w-40 rounded-full bg-[#EAC066]/30 blur-3xl" />
-                <div className="pointer-events-none absolute -right-8 bottom-0 h-36 w-36 rounded-full bg-[#B98A2F]/25 blur-3xl" />
-
-                <div className="relative mx-auto flex h-20 w-20 items-center justify-center rounded-full border-4 border-[#D9AE4D] bg-white shadow-[0_0_0_10px_rgba(217,174,77,0.15)]">
-                  <CheckCircle2 className="h-10 w-10 text-[#9B6B14]" />
-                  <span className="absolute -right-1 -top-1 rounded-full bg-[#F0CB73] p-1">
-                    <Sparkles className="h-3.5 w-3.5 text-[#6E4B0F]" />
-                  </span>
-                </div>
-
-                <div className="relative mt-4 flex justify-center gap-1">
-                  {[0, 1, 2].map((dot) => (
-                    <span
-                      key={dot}
-                      className="h-2.5 w-2.5 animate-bounce rounded-full bg-[#B88A2E]"
-                      style={{ animationDelay: `${dot * 140}ms` }}
-                    />
-                  ))}
-                </div>
-
-                <p className="relative mt-4 text-xs font-bold uppercase tracking-[0.2em] text-[#8B6824]">Success</p>
-                <h3 className="relative mt-1 text-2xl font-black text-[#21180D] sm:text-3xl">
-                  {adminSaveSuccess.mode === "created"
-                    ? `Successfully created "${adminSaveSuccess.name}"`
-                    : `Successfully edited "${adminSaveSuccess.name}"`}
-                </h3>
-                <p className="relative mt-2 text-sm text-[#5D4A24]">
-                  {adminSaveSuccess.mode === "created"
-                    ? "Your product is live and ready for admin actions."
-                    : "Your product changes have been saved."}
-                </p>
-
-                <div className="relative mt-4 rounded-2xl border border-[#E6D3A6] bg-white/70 p-4 text-left">
-                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7A5F2A]">What changed</p>
-                  <ul className="mt-2 space-y-1 text-sm text-[#4D3D1B]">
-                    {adminSaveSuccess.changes.map((item, index) => (
-                      <li key={`${item}-${index}`} className="leading-relaxed">
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="relative mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
-                  <button
-                    type="button"
-                    onClick={goToCreatedProduct}
-                    disabled={!adminSaveSuccess.slug}
-                    className="rounded-xl bg-[#1F1A12] px-5 py-2.5 text-sm font-semibold uppercase tracking-[0.1em] text-white transition hover:bg-[#372D1C] disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    Go To Product
-                  </button>
-                  <button
-                    type="button"
-                    onClick={startAnotherProduct}
-                    className="rounded-xl border border-[#CFAE6E] bg-white px-5 py-2.5 text-sm font-semibold uppercase tracking-[0.1em] text-[#7C5E23] transition hover:bg-[#FFF5DE]"
-                  >
-                    Add Another Product
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAdminSaveSuccess(null)}
-                    className="rounded-xl border border-[#D7BE84] bg-[#FFFCF4] px-5 py-2.5 text-sm font-semibold uppercase tracking-[0.1em] text-[#7B6530]"
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <BuilderSaved
+            saved={adminSaveSuccess}
+            onView={goToCreatedProduct}
+            onAnother={startAnotherProduct}
+            onClose={() => setAdminSaveSuccess(null)}
+          />
         ) : null}
 
           <Suspense fallback={null}>

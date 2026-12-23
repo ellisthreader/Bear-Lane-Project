@@ -1,6 +1,13 @@
-import { useMemo, useState } from "react";
-import { Mail, Reply, SendHorizonal } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowLeft, Paperclip, SendHorizonal } from "lucide-react";
 import { useAdminSupport } from "@/Context/AdminSupportContext";
+import { Button, Chip, EmptyState, Field, IconButton, Input, Notice, Textarea, buttonClass } from "@/Components/Admin/ui";
+
+const FILTERS = [
+  { key: "all", label: "All" },
+  { key: "new", label: "New" },
+  { key: "replied", label: "Replied" },
+] as const;
 
 export default function MessagesTab() {
   const {
@@ -16,6 +23,9 @@ export default function MessagesTab() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<number, { subject: string; message: string }>>({});
+  // Phones show either the list or one message.
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement | null>(null);
 
   const filteredMessages = useMemo(() => {
     return supportInboxMessages.filter((entry) => {
@@ -27,7 +37,7 @@ export default function MessagesTab() {
   }, [supportInboxMessages, filter]);
 
   const activeMessage = useMemo(() => {
-    if (!filteredMessages.length) return null;
+    // The opened message stays open even when reading it takes it out of the "New" filter.
     if (activeSupportInboxMessageId) {
       const found = supportInboxMessages.find((entry) => entry.id === activeSupportInboxMessageId);
       if (found) return found;
@@ -79,206 +89,170 @@ export default function MessagesTab() {
     }
   };
 
+  const openMessage = (id: number) => {
+    void selectSupportInboxMessage(id);
+    setError(null);
+    setSuccess(null);
+    setPhoneOpen(true);
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      window.setTimeout(() => boxRef.current?.scrollIntoView({ block: "start" }), 0);
+    }
+  };
+
+  const showDetail = phoneOpen && Boolean(activeMessage);
+
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
-      <aside className="flex h-[560px] flex-col rounded-2xl border border-[#E7DCC2] bg-[#FFFCF5] p-3">
-        <h2 className="px-2 text-sm font-semibold uppercase tracking-[0.13em] text-[#8A6D2B]">Messages Inbox</h2>
-        <div className="mt-2 grid grid-cols-3 gap-2 px-2">
-          <button
-            type="button"
-            onClick={() => setFilter("all")}
-            className={`rounded-lg border px-2 py-1.5 text-xs font-semibold ${
-              filter === "all"
-                ? "border-[#CFAF67] bg-[#FFF1CC] text-[#6A541F]"
-                : "border-[#E5D7B8] bg-white text-[#6F6248]"
-            }`}
-          >
-            All
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter("new")}
-            className={`rounded-lg border px-2 py-1.5 text-xs font-semibold ${
-              filter === "new"
-                ? "border-[#CFAF67] bg-[#FFF1CC] text-[#6A541F]"
-                : "border-[#E5D7B8] bg-white text-[#6F6248]"
-            }`}
-          >
-            New ({supportInboxNotifications})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter("replied")}
-            className={`rounded-lg border px-2 py-1.5 text-xs font-semibold ${
-              filter === "replied"
-                ? "border-[#CFAF67] bg-[#FFF1CC] text-[#6A541F]"
-                : "border-[#E5D7B8] bg-white text-[#6F6248]"
-            }`}
-          >
-            Replied
-          </button>
-        </div>
-
-        <div className="mt-3 flex-1 space-y-2 overflow-y-auto pr-1">
-          {filteredMessages.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-[#DDCCA3] bg-white px-3 py-6 text-center text-sm text-[#6B5A34]">
-              No messages in this filter.
-            </p>
-          ) : null}
-
-          {filteredMessages.map((entry) => {
-            const isActive = activeMessage?.id === entry.id;
-            const isNew = !entry.admin_read_at;
-            return (
+    <div
+      ref={boxRef}
+      className="scroll-mt-20 overflow-hidden rounded-2xl border border-admin-line bg-white md:grid md:grid-cols-[minmax(0,280px)_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)]"
+    >
+      <aside className={`${showDetail ? "hidden md:flex" : "flex"} min-w-0 flex-col md:border-r md:border-admin-line`}>
+        <div className="space-y-2 border-b border-admin-line p-3">
+          <div role="group" aria-label="Filter messages" className="flex gap-1 rounded-xl bg-admin-sunken p-1">
+            {FILTERS.map((option) => (
               <button
-                key={entry.id}
+                key={option.key}
                 type="button"
-                onClick={() => {
-                  void selectSupportInboxMessage(entry.id);
-                  setError(null);
-                  setSuccess(null);
-                }}
-                className={`block w-full rounded-xl border px-3 py-3 text-left transition ${
-                  isActive
-                    ? "border-[#D1B46F] bg-[#FFF3D6]"
-                    : "border-[#E7DCC2] bg-white hover:border-[#D7BE86]"
+                aria-pressed={filter === option.key}
+                onClick={() => setFilter(option.key)}
+                className={`h-10 flex-1 rounded-lg text-sm transition ${
+                  filter === option.key ? "bg-white font-semibold shadow-sm" : "font-medium text-admin-muted hover:text-admin-ink"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="truncate text-sm font-semibold text-[#2A2215]">{entry.subject || "Support message"}</p>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] ${
-                      isNew
-                        ? "border border-[#E6D4AA] bg-[#FFF8E8] text-[#8A6D2B]"
-                        : "border border-[#D5DCC7] bg-[#F5F8EF] text-[#4C6630]"
-                    }`}
-                  >
-                    {isNew ? "New" : entry.status}
-                  </span>
-                </div>
-                <p className="mt-1 truncate text-xs text-[#6A5D45]">{entry.name} - {entry.email}</p>
-                <p className="mt-1 line-clamp-1 text-xs text-[#776A51]">{entry.message}</p>
+                {option.label}
+                {option.key === "new" ? ` (${supportInboxNotifications})` : ""}
               </button>
-            );
-          })}
-        </div>
-      </aside>
-
-      <section className="flex h-[560px] flex-col overflow-hidden rounded-2xl border border-[#E7DCC2] bg-white">
-        <header className="flex items-center justify-between gap-3 border-b border-[#EAE0CB] bg-[#FFF8EA] px-4 py-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.13em] text-[#8A6D2B]">Message Detail</p>
-            <h3 className="text-base font-semibold text-[#2A2215]">{activeMessage ? activeMessage.subject || "Support message" : "Select a message"}</h3>
+            ))}
           </div>
-          {activeMessage ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#E6D4AA] bg-[#FFF8E8] px-2.5 py-1 text-xs font-semibold text-[#8A6D2B]">
-              <Mail className="h-3.5 w-3.5" />
-              {activeMessage.source_type === "print_request" ? "Print Specialist" : "Support"}
-            </span>
-          ) : null}
-        </header>
+          <p className="px-1 text-[13px] text-admin-muted">{supportInboxMessages.length} in the inbox, including print enquiries</p>
+        </div>
 
-        <div className="flex-1 overflow-y-auto bg-[#FAF7F1] px-4 py-4">
-          {!activeMessage ? (
-            <div className="flex h-full items-center justify-center text-sm text-[#7A6D52]">
-              Choose a message from the inbox to view and reply.
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <article className="rounded-2xl border border-[#E7DCC2] bg-white p-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">From</p>
-                <p className="mt-1 text-sm font-semibold text-[#2A2215]">{activeMessage.name}</p>
-                <p className="text-xs text-[#6C5D42]">{activeMessage.email}</p>
-                {activeMessage.phone ? <p className="text-xs text-[#6C5D42]">{activeMessage.phone}</p> : null}
-                {activeMessage.created_at ? (
-                  <p className="mt-1 text-[11px] text-[#7D6F54]">
-                    {new Date(activeMessage.created_at).toLocaleString("en-GB")}
-                  </p>
-                ) : null}
-
-                <div className="mt-3 rounded-xl border border-[#EFE3C7] bg-[#FFFEFA] p-3 text-sm text-[#3A3022] whitespace-pre-wrap">
-                  {activeMessage.message}
-                </div>
-
-                {activeMessage.source_type === "print_request" ? (
-                  <div className="mt-3 grid gap-2 text-xs text-[#5D503B] sm:grid-cols-2">
-                    <div className="rounded-lg border border-[#E9DBBD] bg-[#FFF9EB] px-3 py-2">
-                      <p className="font-semibold text-[#7A5B1E]">Budget</p>
-                      <p>{String(activeMessage.metadata?.budget || "Not provided")}</p>
-                    </div>
-                    <div className="rounded-lg border border-[#E9DBBD] bg-[#FFF9EB] px-3 py-2">
-                      <p className="font-semibold text-[#7A5B1E]">Invoice Ref</p>
-                      <p>{String(activeMessage.metadata?.invoice_reference || "Not provided")}</p>
-                    </div>
-                  </div>
-                ) : null}
-
-                {activeMessage.attachments?.length ? (
-                  <div className="mt-3">
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">Attachments</p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {activeMessage.attachments.map((src, index) => (
-                        <a
-                          key={`${src}-${index}`}
-                          href={src}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex rounded-lg border border-[#E1D4B8] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#6A541F] hover:border-[#C9A85B]"
-                        >
-                          Attachment {index + 1}
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-              </article>
-
-              <article className="rounded-2xl border border-[#E7DCC2] bg-white p-4">
-                <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.13em] text-[#8A6D2B]">
-                  <Reply className="h-3.5 w-3.5" />
-                  Reply via email
-                </p>
-
-                <div className="mt-3 space-y-3">
-                  <input
-                    value={replyDraft.subject}
-                    onChange={(event) => setReplyField("subject", event.target.value)}
-                    className="h-11 w-full rounded-xl border border-[#E1D4B8] bg-white px-3 text-sm outline-none focus:border-[#C9A85B]"
-                    placeholder="Email subject"
-                  />
-                  <textarea
-                    value={replyDraft.message}
-                    onChange={(event) => setReplyField("message", event.target.value)}
-                    rows={6}
-                    className="w-full rounded-xl border border-[#E1D4B8] bg-white px-3 py-2 text-sm outline-none focus:border-[#C9A85B]"
-                    placeholder="Write your response to the customer..."
-                  />
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center gap-3">
+        {filteredMessages.length === 0 ? (
+          <EmptyState compact title="No messages here" />
+        ) : (
+          <ul className="divide-y divide-admin-line md:max-h-[70vh] md:overflow-y-auto">
+            {filteredMessages.map((entry) => {
+              const isActive = activeMessage?.id === entry.id;
+              const isNew = !entry.admin_read_at;
+              const status = String(entry.status || "");
+              return (
+                <li key={entry.id}>
                   <button
                     type="button"
-                    onClick={() => void sendReply()}
-                    disabled={sending}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#B89443] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A58335] disabled:opacity-60"
+                    onClick={() => openMessage(entry.id)}
+                    className={`block w-full px-4 py-3.5 text-left transition ${isActive ? "md:bg-admin-tint" : "hover:bg-admin-canvas"}`}
                   >
-                    <SendHorizonal className="h-4 w-4" />
-                    {sending ? "Sending..." : "Send Reply"}
-                  </button>
-
-                  {activeMessage.admin_replied_at ? (
-                    <p className="text-xs text-[#5D7B3A]">
-                      Last replied {new Date(activeMessage.admin_replied_at).toLocaleString("en-GB")}
+                    <div className="flex items-center justify-between gap-2">
+                      <p className={`truncate text-[15px] ${isNew ? "font-semibold" : "font-medium"}`}>
+                        {entry.subject || "Support message"}
+                      </p>
+                      <Chip tone={isNew ? "gold" : status === "replied" ? "success" : "neutral"}>
+                        {isNew ? "New" : status.charAt(0).toUpperCase() + status.slice(1)}
+                      </Chip>
+                    </div>
+                    <p className="mt-0.5 truncate text-sm text-admin-body">
+                      {entry.name} · {entry.email}
                     </p>
-                  ) : null}
-                </div>
+                    <p className="truncate text-sm text-admin-muted">{entry.message}</p>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </aside>
 
-                {success ? <p className="mt-3 text-sm font-medium text-[#2E6A2B]">{success}</p> : null}
-                {error ? <p className="mt-3 text-sm font-medium text-[#9A2F2F]">{error}</p> : null}
-              </article>
+      <section className={`${showDetail ? "block" : "hidden md:block"} min-w-0`}>
+        {!activeMessage ? (
+          <EmptyState title="Choose a message" description="Pick one from the list to read and reply." />
+        ) : (
+          <>
+            <header className="flex items-start gap-3 border-b border-admin-line px-4 py-4 sm:px-6">
+              <IconButton label="Back to messages" className="md:hidden" onClick={() => setPhoneOpen(false)}>
+                <ArrowLeft className="h-4 w-4" />
+              </IconButton>
+              <div className="min-w-0 flex-1">
+                <h2 className="break-words text-[17px] font-semibold">{activeMessage.subject || "Support message"}</h2>
+                <p className="text-[13px] text-admin-muted">
+                  {activeMessage.source_type === "print_request" ? "Print specialist enquiry" : "Support message"}
+                </p>
+              </div>
+            </header>
+
+            <div className="space-y-4 px-4 py-5 sm:px-6">
+              <div>
+                <p className="text-[15px] font-semibold">{activeMessage.name}</p>
+                <p className="break-all text-sm text-admin-body">{activeMessage.email}</p>
+                {activeMessage.phone ? <p className="text-sm text-admin-body">{activeMessage.phone}</p> : null}
+                {activeMessage.created_at ? (
+                  <p className="text-[13px] text-admin-muted">{new Date(activeMessage.created_at).toLocaleString("en-GB")}</p>
+                ) : null}
+              </div>
+
+              <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{activeMessage.message}</p>
+
+              {activeMessage.source_type === "print_request" ? (
+                <dl className="grid grid-cols-2 gap-4 text-sm">
+                  <div className="min-w-0">
+                    <dt className="text-[13px] text-admin-muted">Budget</dt>
+                    <dd className="break-words">{String(activeMessage.metadata?.budget || "Not provided")}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[13px] text-admin-muted">Invoice reference</dt>
+                    <dd className="break-words">{String(activeMessage.metadata?.invoice_reference || "Not provided")}</dd>
+                  </div>
+                </dl>
+              ) : null}
+
+              {activeMessage.attachments?.length ? (
+                <div className="flex flex-wrap gap-2">
+                  {activeMessage.attachments.map((src, index) => (
+                    <a key={`${src}-${index}`} href={src} target="_blank" rel="noreferrer" className={buttonClass("secondary", "sm")}>
+                      <Paperclip className="h-4 w-4" />
+                      Attachment {index + 1}
+                    </a>
+                  ))}
+                </div>
+              ) : null}
             </div>
-          )}
-        </div>
+
+            <div className="space-y-4 border-t border-admin-line px-4 py-5 sm:px-6">
+              <h3 className="text-[15px] font-semibold">Reply by email</h3>
+              <Field label="Subject" htmlFor="reply-subject">
+                <Input id="reply-subject" value={replyDraft.subject} onChange={(event) => setReplyField("subject", event.target.value)} />
+              </Field>
+              <Field label="Message" htmlFor="reply-message">
+                <Textarea
+                  id="reply-message"
+                  value={replyDraft.message}
+                  onChange={(event) => setReplyField("message", event.target.value)}
+                  rows={6}
+                  placeholder="Write your reply to the customer"
+                />
+              </Field>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={() => void sendReply()}
+                  loading={sending}
+                  icon={<SendHorizonal className="h-4 w-4" />}
+                >
+                  {sending ? "Sending..." : "Send reply"}
+                </Button>
+                {activeMessage.admin_replied_at ? (
+                  <p className="text-[13px] text-admin-success">
+                    Last replied {new Date(activeMessage.admin_replied_at).toLocaleString("en-GB")}
+                  </p>
+                ) : null}
+              </div>
+
+              {success ? <Notice tone="success">{success}</Notice> : null}
+              {error ? <Notice tone="error">{error}</Notice> : null}
+            </div>
+          </>
+        )}
       </section>
     </div>
   );

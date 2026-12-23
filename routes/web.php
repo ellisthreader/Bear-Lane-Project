@@ -814,7 +814,10 @@ Route::middleware(['auth', 'admin', 'admin.activity'])->prefix('admin')->group(f
             }
         }
 
+        // getAttributes() ignores the model's $hidden list, so drop the password hash and
+        // remember token here: they must never reach the browser.
         $rawAttributes = collect($user->getAttributes())
+            ->except($user->getHidden())
             ->map(function ($value) {
                 if ($value === null) return null;
                 if (is_bool($value)) return $value;

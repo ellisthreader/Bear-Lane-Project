@@ -1,7 +1,7 @@
 import React from "react";
 import { ExternalLink, Monitor, RefreshCw, Smartphone } from "lucide-react";
+import { Card, IconButton, buttonClass } from "@/Components/Admin/ui";
 import { PREVIEW_MESSAGE, PREVIEW_QUERY_PARAM, PREVIEW_READY_MESSAGE, type SiteDesign } from "@/Theme/siteDesign";
-import { GhostButton } from "./Panel";
 
 type Props = { design: SiteDesign };
 
@@ -37,45 +37,35 @@ export default function LivePreview({ design }: Props) {
   }, [design, ready, post]);
 
   return (
-    <section className="flex h-full flex-col rounded-2xl border border-[#E4D2AA] bg-white p-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="relative flex h-2.5 w-2.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
-          </span>
-          <p className="text-sm font-semibold text-[#2D2515]">Live preview</p>
-          <p className="hidden text-xs text-[#8A7B5A] sm:block">Updates as you edit. Click around to preview other pages.</p>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <div className="inline-flex rounded-lg border border-[#DCC99D] p-0.5">
-            <DeviceButton active={device === "desktop"} onClick={() => setDevice("desktop")} label="Desktop"><Monitor className="h-3.5 w-3.5" /></DeviceButton>
-            <DeviceButton active={device === "mobile"} onClick={() => setDevice("mobile")} label="Mobile"><Smartphone className="h-3.5 w-3.5" /></DeviceButton>
+    <Card
+      title="Live preview"
+      description="Updates as you edit. Click around to see other pages."
+      padding="sm"
+      actions={
+        <>
+          <div className="inline-flex rounded-xl border border-admin-line-strong p-0.5">
+            <DeviceButton active={device === "desktop"} onClick={() => setDevice("desktop")} label="Desktop"><Monitor className="h-4 w-4" /></DeviceButton>
+            <DeviceButton active={device === "mobile"} onClick={() => setDevice("mobile")} label="Mobile"><Smartphone className="h-4 w-4" /></DeviceButton>
           </div>
-          <GhostButton onClick={() => { setReady(false); setReloadKey((key) => key + 1); }} title="Reload preview">
-            <RefreshCw className="h-3.5 w-3.5" />
-          </GhostButton>
-          <a
-            href="/"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCC99D] bg-white px-3 py-1.5 text-xs font-semibold text-[#7D6228] transition hover:border-[#C29A4F] hover:bg-[#FFF8E7]"
-          >
-            <ExternalLink className="h-3.5 w-3.5" /> Open site
+          <IconButton label="Reload preview" onClick={() => { setReady(false); setReloadKey((key) => key + 1); }}>
+            <RefreshCw className="h-4 w-4" />
+          </IconButton>
+          <a href="/" target="_blank" rel="noreferrer" className={buttonClass("secondary", "sm")}>
+            <ExternalLink className="h-4 w-4" /> Open site
           </a>
-        </div>
-      </div>
-
-      <div className="mt-3 flex flex-1 justify-center overflow-hidden rounded-xl border border-[#E4D2AA] bg-[#F4ECDD] p-2">
+        </>
+      }
+    >
+      <div className="flex justify-center overflow-hidden rounded-xl bg-admin-sunken">
         <iframe
           key={reloadKey}
           ref={frame}
           src={PREVIEW_SRC}
           title="Storefront preview"
-          className={`h-[70vh] min-h-[560px] rounded-lg border border-[#DCC99D] bg-white shadow-lg transition-all duration-300 ${device === "mobile" ? "w-[390px] max-w-full" : "w-full"}`}
+          className={`h-[70vh] min-h-[560px] rounded-xl border border-admin-line bg-white transition-all duration-300 ${device === "mobile" ? "w-[390px] max-w-full" : "w-full"}`}
         />
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -87,7 +77,7 @@ function DeviceButton({ active, label, children, ...props }: React.ButtonHTMLAtt
       title={label}
       aria-pressed={active}
       {...props}
-      className={`inline-flex h-7 w-8 items-center justify-center rounded-md transition ${active ? "bg-[#C6A75E] text-white" : "text-[#7D6228] hover:bg-[#FFF8E7]"}`}
+      className={`inline-flex h-9 w-10 items-center justify-center rounded-lg transition focus:outline-none focus-visible:ring-2 focus-visible:ring-admin-gold ${active ? "bg-admin-ink text-white" : "text-admin-body hover:bg-admin-sunken"}`}
     >
       {children}
     </button>

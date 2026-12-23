@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { PencilLine, Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useAdminSupport } from "@/Context/AdminSupportContext";
+import { Button, Card, Chip, Dialog, EmptyState, Field, Input, Notice, Select, Textarea, Toggle } from "@/Components/Admin/ui";
 
 const categories = [
   { value: "general", label: "General" },
@@ -25,6 +26,7 @@ export default function ArticlesTab() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
 
   const sortedArticles = useMemo(
     () =>
@@ -36,10 +38,23 @@ export default function ArticlesTab() {
     [articles]
   );
 
+  const publishedCount = articles.filter((article) => article.is_published).length;
+
   const resetForm = () => {
     setEditingId(null);
     setForm(emptyForm);
     setError(null);
+  };
+
+  const openNew = () => {
+    // A half-written new article is kept; an abandoned edit is not.
+    if (editingId) resetForm();
+    setFormOpen(true);
+  };
+
+  const cancel = () => {
+    resetForm();
+    setFormOpen(false);
   };
 
   const submit = async (event: React.FormEvent) => {
@@ -58,6 +73,7 @@ export default function ArticlesTab() {
         await createArticle(form);
       }
       resetForm();
+      setFormOpen(false);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not save article.");
     }
@@ -67,6 +83,7 @@ export default function ArticlesTab() {
     const article = articles.find((entry) => entry.id === articleId);
     if (!article || article.is_readonly) return;
     setEditingId(article.id);
+    setError(null);
     setForm({
       title: article.title,
       category: article.category,
@@ -74,163 +91,145 @@ export default function ArticlesTab() {
       body: article.body,
       is_published: article.is_published,
     });
+    setFormOpen(true);
   };
 
+  const newButton = (
+    <Button variant="primary" size="md" onClick={openNew} icon={<Plus className="h-4 w-4" />}>
+      New article
+    </Button>
+  );
+
   return (
-    <div className="grid gap-6 xl:grid-cols-[370px_minmax(0,1fr)]">
-      <form onSubmit={submit} className="h-fit rounded-2xl border border-[#E7DCC2] bg-[#FFFCF5] p-4">
-        <h2 className="text-base font-semibold text-[#2A2215]">
-          {editingId ? "Edit Help Article" : "New Help Article"}
-        </h2>
-        <p className="mt-1 text-xs text-[#75684E]">These articles appear in the Help Centre and search results.</p>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-admin-muted">
+          {publishedCount} published · {articles.length - publishedCount} drafts
+        </p>
+        {sortedArticles.length > 0 ? newButton : null}
+      </div>
 
-        <div className="mt-4 space-y-3">
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#7D704F]">Title</span>
-            <input
-              value={form.title}
-              onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))}
-              className="h-11 w-full rounded-xl border border-[#E1D4B8] bg-white px-3 text-sm outline-none focus:border-[#C9A85B]"
-              placeholder="e.g. Delivery delays explained"
-            />
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#7D704F]">Category</span>
-            <select
-              value={form.category}
-              onChange={(event) => setForm((prev) => ({ ...prev, category: event.target.value }))}
-              className="h-11 w-full rounded-xl border border-[#E1D4B8] bg-white px-3 text-sm outline-none focus:border-[#C9A85B]"
-            >
-              {categories.map((category) => (
-                <option key={category.value} value={category.value}>
-                  {category.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#7D704F]">Excerpt</span>
-            <input
-              value={form.excerpt}
-              onChange={(event) => setForm((prev) => ({ ...prev, excerpt: event.target.value }))}
-              className="h-11 w-full rounded-xl border border-[#E1D4B8] bg-white px-3 text-sm outline-none focus:border-[#C9A85B]"
-              placeholder="Short summary for cards and previews"
-            />
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#7D704F]">Body</span>
-            <textarea
-              value={form.body}
-              onChange={(event) => setForm((prev) => ({ ...prev, body: event.target.value }))}
-              rows={8}
-              className="w-full rounded-xl border border-[#E1D4B8] bg-white px-3 py-2 text-sm outline-none focus:border-[#C9A85B]"
-              placeholder="Write the full article content. Use blank lines to separate paragraphs."
-            />
-          </label>
-
-          <label className="inline-flex items-center gap-2 text-sm text-[#564833]">
-            <input
-              type="checkbox"
-              checked={form.is_published}
-              onChange={(event) => setForm((prev) => ({ ...prev, is_published: event.target.checked }))}
-              className="h-4 w-4 rounded border-[#D8C79F] text-[#B89443] focus:ring-[#B89443]"
-            />
-            Publish immediately
-          </label>
-        </div>
-
-        {error ? <p className="mt-3 text-sm text-[#9A2F2F]">{error}</p> : null}
-
-        <div className="mt-4 flex gap-2">
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#B89443] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A58335] disabled:opacity-60"
-          >
-            <Plus className="h-4 w-4" />
-            {editingId ? "Update Article" : "Add Article"}
-          </button>
-          {editingId ? (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="rounded-xl border border-[#E1D4B8] bg-white px-3 py-2.5 text-sm font-semibold text-[#5B4E38]"
-            >
-              Cancel
-            </button>
-          ) : null}
-        </div>
-      </form>
-
-      <div className="space-y-3">
+      <Card padding="none">
         {sortedArticles.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-[#DDCCA3] bg-[#FFFBF2] px-4 py-8 text-sm text-[#6B5A34]">
-            No support articles yet. Create your first article on the left.
-          </p>
-        ) : null}
+          <EmptyState
+            title="No help articles yet"
+            description="Articles appear in the Help Centre and search results."
+            action={newButton}
+          />
+        ) : (
+          <ul className="divide-y divide-admin-line">
+            {sortedArticles.map((article) => (
+              <li key={article.id} className="px-5 py-5 sm:px-6">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="break-words text-[17px] font-semibold">{article.title}</h2>
+                    <p className="text-[13px] text-admin-muted">
+                      {categories.find((category) => category.value === article.category)?.label || article.category}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Chip tone={article.is_published ? "success" : "gold"}>{article.is_published ? "Published" : "Draft"}</Chip>
+                    {article.is_readonly ? <Chip>Static</Chip> : null}
+                  </div>
+                </div>
 
-        {sortedArticles.map((article) => (
-          <article key={article.id} className="rounded-2xl border border-[#E7DCC2] bg-white px-4 py-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6D2B]">{article.category}</p>
-                <h3 className="mt-1 text-lg font-semibold text-[#2A2215]">{article.title}</h3>
-              </div>
-              <div className="inline-flex items-center gap-2">
-                <span
-                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                    article.is_published
-                      ? "border border-[#C8DDBA] bg-[#F2F8EE] text-[#2E6A2B]"
-                      : "border border-[#E6D4AA] bg-[#FFF8E8] text-[#8A6D2B]"
-                  }`}
-                >
-                  {article.is_published ? "Published" : "Draft"}
-                </span>
-                {article.is_readonly ? (
-                  <span className="rounded-full border border-[#D9CFB6] bg-[#F8F4EA] px-2.5 py-1 text-xs font-semibold text-[#7A6B4A]">
-                    Static
-                  </span>
-                ) : null}
-              </div>
-            </div>
+                {article.excerpt ? <p className="mt-2 break-words text-[15px] text-admin-body">{article.excerpt}</p> : null}
 
-            {article.excerpt ? <p className="mt-2 text-sm text-[#5E523D]">{article.excerpt}</p> : null}
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button onClick={() => editArticle(article.id)} disabled={article.is_readonly}>
+                    Edit
+                  </Button>
+                  <Button variant="ghost" onClick={() => updateArticle(article.id, { is_published: !article.is_published })}>
+                    {article.is_published ? "Move to draft" : "Publish"}
+                  </Button>
+                  <Button
+                    variant="dangerGhost"
+                    className="ml-auto"
+                    disabled={article.is_readonly}
+                    onClick={() => {
+                      if (article.is_readonly) return;
+                      if (!confirm("Delete this article?")) return;
+                      void deleteArticle(article.id);
+                    }}
+                  >
+                    Delete
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => editArticle(article.id)}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E1D4B8] bg-[#FFFCF4] px-2.5 py-1.5 text-xs font-semibold text-[#5B4E38]"
+      <div className="!mt-0">
+        <Dialog
+          open={formOpen}
+          onClose={() => setFormOpen(false)}
+          size="lg"
+          title={editingId ? "Edit article" : "New article"}
+          description="Articles appear in the Help Centre and search results."
+          footer={
+            <>
+              <Button variant="ghost" onClick={cancel}>
+                Cancel
+              </Button>
+              <Button type="submit" form="support-article-form" variant="primary" loading={saving}>
+                {editingId ? "Update article" : "Add article"}
+              </Button>
+            </>
+          }
+        >
+          <form id="support-article-form" onSubmit={submit} className="space-y-4">
+            <Field label="Title" htmlFor="article-title">
+              <Input
+                id="article-title"
+                value={form.title}
+                onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))}
+                placeholder="e.g. Delivery delays explained"
+              />
+            </Field>
+
+            <Field label="Category" htmlFor="article-category">
+              <Select
+                id="article-category"
+                value={form.category}
+                onChange={(event) => setForm((prev) => ({ ...prev, category: event.target.value }))}
               >
-                <PencilLine className="h-3.5 w-3.5" />
-                Edit
-              </button>
-              <button
-                type="button"
-                onClick={() => updateArticle(article.id, { is_published: !article.is_published })}
-                className="rounded-lg border border-[#E1D4B8] bg-[#FFFCF4] px-2.5 py-1.5 text-xs font-semibold text-[#5B4E38]"
-              >
-                {article.is_published ? "Move to draft" : "Publish"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (article.is_readonly) return;
-                  if (!confirm("Delete this article?")) return;
-                  void deleteArticle(article.id);
-                }}
-                disabled={article.is_readonly}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E8C4BC] bg-[#FFF3F1] px-2.5 py-1.5 text-xs font-semibold text-[#8F2D22]"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </button>
-            </div>
-          </article>
-        ))}
+                {categories.map((category) => (
+                  <option key={category.value} value={category.value}>
+                    {category.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Short summary" htmlFor="article-excerpt">
+              <Input
+                id="article-excerpt"
+                value={form.excerpt}
+                onChange={(event) => setForm((prev) => ({ ...prev, excerpt: event.target.value }))}
+                placeholder="Shown on cards and previews"
+              />
+            </Field>
+
+            <Field label="Article" htmlFor="article-body" hint="Leave a blank line between paragraphs.">
+              <Textarea
+                id="article-body"
+                rows={10}
+                value={form.body}
+                onChange={(event) => setForm((prev) => ({ ...prev, body: event.target.value }))}
+              />
+            </Field>
+
+            <Toggle
+              label="Publish immediately"
+              checked={form.is_published}
+              onChange={(next) => setForm((prev) => ({ ...prev, is_published: next }))}
+            />
+
+            {error ? <Notice tone="error">{error}</Notice> : null}
+          </form>
+        </Dialog>
       </div>
     </div>
   );

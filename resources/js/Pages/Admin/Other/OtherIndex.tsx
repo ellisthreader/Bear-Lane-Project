@@ -6,6 +6,7 @@ import {
   CircleDollarSign,
   LayoutPanelTop,
   Palette,
+  Pencil,
   Percent,
   Ruler,
   Settings2,
@@ -13,7 +14,7 @@ import {
   SlidersHorizontal,
   Truck,
 } from "lucide-react";
-import { AdminPage, SectionLabel } from "@/Components/Admin/ui";
+import { AdminPage, Card } from "@/Components/Admin/ui";
 
 type OtherSection = {
   title: string;
@@ -28,19 +29,39 @@ type Props = {
 
 const GROUP_ORDER = ["Storefront", "Products & Delivery", "Pricing", "Store"];
 
+const GROUP_LABELS: Record<string, string> = {
+  "Products & Delivery": "Products & delivery",
+};
+
+/** Short, plain wording for each row. A section not listed here keeps the text it arrived with. */
+const ROW_COPY: Record<string, { title: string; description: string }> = {
+  "/?edit=1": { title: "Edit homepage live", description: "Click anything on the page to change it." },
+  "/admin/other/homepage": { title: "Homepage", description: "Category circles and featured products." },
+  "/admin/other/personalise": { title: "Personalise products", description: "What customers can add a design to." },
+  "/admin/other/website-design": { title: "Website design", description: "Colours, fonts, logos and photos." },
+  "/admin/other/delivery": { title: "Delivery & carriers", description: "Delivery prices and who you post with." },
+  "/admin/other/size-guide": { title: "Measurements", description: "Size tables for clothing, kids and bags." },
+  "/admin/other/prices": { title: "Prices", description: "What printing text and images costs." },
+  "/admin/other/discount-codes": { title: "Discount codes", description: "Money off at checkout." },
+  "/admin/other/tax-settings": { title: "Tax", description: "VAT rate and how prices include it." },
+  "/admin/other/site-settings": { title: "Site settings", description: "Shop name, contact details and logo." },
+  "/admin/other/notifications": { title: "Notifications", description: "Which alerts you see and get by email." },
+};
+
 function sectionIcon(title: string) {
   const key = title.toLowerCase();
-  if (key.includes("homepage") || key.includes("front")) return <LayoutPanelTop className="h-5 w-5" />;
-  if (key.includes("personalise")) return <Shirt className="h-5 w-5" />;
-  if (key.includes("delivery")) return <Truck className="h-5 w-5" />;
-  if (key.includes("measurement") || key.includes("size")) return <Ruler className="h-5 w-5" />;
-  if (key.includes("price")) return <CircleDollarSign className="h-5 w-5" />;
-  if (key.includes("discount")) return <Percent className="h-5 w-5" />;
-  if (key.includes("design")) return <Palette className="h-5 w-5" />;
-  if (key.includes("tax")) return <SlidersHorizontal className="h-5 w-5" />;
-  if (key.includes("notification")) return <BellRing className="h-5 w-5" />;
-  if (key.includes("site")) return <Settings2 className="h-5 w-5" />;
-  return <Settings2 className="h-5 w-5" />;
+  const className = "h-5 w-5";
+  if (key.includes("live")) return <Pencil className={className} />;
+  if (key.includes("homepage") || key.includes("front")) return <LayoutPanelTop className={className} />;
+  if (key.includes("personalise")) return <Shirt className={className} />;
+  if (key.includes("delivery")) return <Truck className={className} />;
+  if (key.includes("measurement") || key.includes("size")) return <Ruler className={className} />;
+  if (key.includes("price")) return <CircleDollarSign className={className} />;
+  if (key.includes("discount")) return <Percent className={className} />;
+  if (key.includes("design")) return <Palette className={className} />;
+  if (key.includes("tax")) return <SlidersHorizontal className={className} />;
+  if (key.includes("notification")) return <BellRing className={className} />;
+  return <Settings2 className={className} />;
 }
 
 export default function OtherIndex({ sections }: Props) {
@@ -59,35 +80,40 @@ export default function OtherIndex({ sections }: Props) {
   }, [sections]);
 
   return (
-    <AdminPage
-      eyebrow="Admin Console"
-      title="Other"
-      headTitle="Admin Other"
-      description="Global store controls: storefront content, delivery, measurements, pricing and site configuration."
-    >
-      {groups.map((group) => (
-        <section key={group.name} className="space-y-3">
-          <SectionLabel>{group.name}</SectionLabel>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {group.sections.map((section) => (
-              <Link
-                key={section.href}
-                href={section.href}
-                className="group rounded-2xl border border-[#EBE2CF] bg-white p-5 shadow-[0_1px_2px_rgba(63,47,17,0.04),0_12px_32px_-18px_rgba(63,47,17,0.25)] transition hover:-translate-y-0.5 hover:border-[#C6A75E]"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2CCA1] bg-[#FFF8E7] text-[#8A6D2B]">
-                    {sectionIcon(section.title)}
-                  </span>
-                  <ChevronRight className="h-4 w-4 text-[#8A6D2B] transition group-hover:translate-x-1" />
-                </div>
-                <h2 className="mt-4 text-lg font-semibold text-[#2D2515]">{section.title}</h2>
-                <p className="mt-1 text-sm text-[#6B5A34]">{section.description}</p>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ))}
+    <AdminPage title="Settings" description="Change how your shop looks, what it charges and how it runs.">
+      <div className="xl:columns-2 xl:gap-6">
+        {groups.map((group) => (
+          <Card
+            key={group.name}
+            title={GROUP_LABELS[group.name] ?? group.name}
+            padding="none"
+            className="mb-6 break-inside-avoid overflow-hidden"
+          >
+            <ul className="divide-y divide-admin-line border-t border-admin-line">
+              {group.sections.map((section) => {
+                const copy = ROW_COPY[section.href] ?? section;
+                return (
+                  <li key={section.href}>
+                    <Link
+                      href={section.href}
+                      className="flex min-h-[68px] items-center gap-3.5 px-5 py-3 transition hover:bg-admin-canvas focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-admin-gold sm:px-6"
+                    >
+                      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-admin-sunken text-admin-accent">
+                        {sectionIcon(section.title)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-semibold text-admin-ink">{copy.title}</span>
+                        <span className="block text-sm text-admin-muted">{copy.description}</span>
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-admin-muted" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        ))}
+      </div>
     </AdminPage>
   );
 }

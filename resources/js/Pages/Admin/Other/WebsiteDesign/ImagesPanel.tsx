@@ -1,6 +1,7 @@
 import React from "react";
-import { ArrowDown, ArrowUp, ImageIcon, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
-import { GhostButton, Panel } from "./Panel";
+import { ArrowLeft, ArrowRight, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
+import { Button, IconButton } from "@/Components/Admin/ui";
+import { Panel } from "./Panel";
 import type { DesignEditor } from "./useDesignEditor";
 import type { LogoKind } from "./types";
 
@@ -14,25 +15,26 @@ export default function ImagesPanel({ editor, maxHeroSlides }: Props) {
   const usingDefaultHero = editor.draft.hero.length === 0;
 
   return (
-    <Panel title="Images" description="Swap the logos and homepage hero slideshow." icon={<ImageIcon className="h-5 w-5" />}>
-      <LogoRow editor={editor} kind="navLogo" label="Navigation logo" hint="Shown in the top menu. PNG or SVG with a transparent background works best." dark={false} />
-      <LogoRow editor={editor} kind="footerLogo" label="Footer logo" hint="Shown on the gold footer bar, so a white version reads best." dark />
+    <Panel title="Pictures" description="Your logos and the homepage slideshow.">
+      <div className="divide-y divide-admin-line">
+        <LogoRow editor={editor} kind="navLogo" label="Top menu logo" hint="A PNG or SVG with a see-through background works best." dark={false} />
+        <LogoRow editor={editor} kind="footerLogo" label="Footer logo" hint="Sits on the gold footer, so a white version reads best." dark />
 
-      <div className="rounded-xl border border-[#EDE0BF] bg-[#FFFDF8] p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-sm font-medium text-[#5F4C2A]">Homepage hero slideshow</p>
-            <p className="text-xs text-[#8A7B5A]">Up to {maxHeroSlides} landscape images, ideally 1920 × 1080. Leave empty to use the built-in slides.</p>
-          </div>
-          <div className="flex gap-2">
+        <div className="pt-5">
+          <p className="text-[15px] font-medium text-admin-ink">Homepage slideshow</p>
+          <p className="mt-0.5 text-[13px] text-admin-muted">
+            Up to {maxHeroSlides} wide pictures, ideally 1920 × 1080.
+            {usingDefaultHero ? " You are using the built-in Bear Lane slides." : ""}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button onClick={() => heroInput.current?.click()} disabled={editor.heroRoom === 0} icon={<Plus className="h-4 w-4" />}>
+              Add pictures
+            </Button>
             {!usingDefaultHero ? (
-              <GhostButton onClick={editor.clearHero}>
-                <RotateCcw className="h-3.5 w-3.5" /> Use default slides
-              </GhostButton>
+              <Button variant="ghost" onClick={editor.clearHero} icon={<RotateCcw className="h-4 w-4" />}>
+                Use default slides
+              </Button>
             ) : null}
-            <GhostButton onClick={() => heroInput.current?.click()} disabled={editor.heroRoom === 0}>
-              <Plus className="h-3.5 w-3.5" /> Add images
-            </GhostButton>
             <input
               ref={heroInput}
               type="file"
@@ -45,30 +47,38 @@ export default function ImagesPanel({ editor, maxHeroSlides }: Props) {
               }}
             />
           </div>
-        </div>
 
-        {usingDefaultHero ? (
-          <p className="mt-3 rounded-lg border border-dashed border-[#DCC99D] px-3 py-4 text-center text-xs text-[#8A7B5A]">
-            Using the built-in Bear Lane slides. Add images to replace them.
-          </p>
-        ) : (
-          <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {editor.draft.hero.map((slide, index) => {
-              const src = editor.previewDesign.images.hero_slides[index];
-              return (
-                <li key={slide.id} className="group relative overflow-hidden rounded-lg border border-[#E4D2AA] bg-white">
-                  <img src={src} alt={`Hero slide ${index + 1}`} className="aspect-video w-full object-cover" />
-                  <span className="absolute left-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold text-white">{index + 1}</span>
-                  <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1 bg-gradient-to-t from-black/60 to-transparent p-1.5">
-                    <IconButton label="Move earlier" disabled={index === 0} onClick={() => editor.moveHero(slide.id, -1)}><ArrowUp className="h-3.5 w-3.5" /></IconButton>
-                    <IconButton label="Move later" disabled={index === editor.draft.hero.length - 1} onClick={() => editor.moveHero(slide.id, 1)}><ArrowDown className="h-3.5 w-3.5" /></IconButton>
-                    <IconButton label="Remove slide" onClick={() => editor.removeHero(slide.id)}><Trash2 className="h-3.5 w-3.5" /></IconButton>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+          {!usingDefaultHero ? (
+            <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-4">
+              {editor.draft.hero.map((slide, index) => {
+                const src = editor.previewDesign.images.hero_slides[index];
+                return (
+                  <li key={slide.id} className="min-w-0">
+                    <div className="relative overflow-hidden rounded-xl bg-admin-sunken">
+                      <img src={src} alt={`Hero slide ${index + 1}`} className="aspect-video w-full object-cover" />
+                      <span className="absolute left-1.5 top-1.5 rounded-md bg-black/60 px-1.5 text-[13px] font-semibold text-white">{index + 1}</span>
+                    </div>
+                    <div className="mt-2 flex gap-1">
+                      <IconButton label="Move earlier" disabled={index === 0} onClick={() => editor.moveHero(slide.id, -1)}>
+                        <ArrowLeft className="h-4 w-4" />
+                      </IconButton>
+                      <IconButton label="Move later" disabled={index === editor.draft.hero.length - 1} onClick={() => editor.moveHero(slide.id, 1)}>
+                        <ArrowRight className="h-4 w-4" />
+                      </IconButton>
+                      <IconButton
+                        label="Remove slide"
+                        onClick={() => editor.removeHero(slide.id)}
+                        className="ml-auto !border-transparent !text-admin-muted hover:!bg-admin-danger-tint hover:!text-admin-danger"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </IconButton>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </div>
       </div>
     </Panel>
   );
@@ -80,23 +90,25 @@ function LogoRow({ editor, kind, label, hint, dark }: { editor: DesignEditor; ki
   const isCustom = Boolean(logo.file) || (Boolean(logo.url) && !logo.reset);
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#EDE0BF] bg-[#FFFDF8] p-3">
-      <span className={`flex h-14 w-32 shrink-0 items-center justify-center rounded-lg border border-[#E4D2AA] p-2 ${dark ? "bg-[#C99B2E]" : "bg-white"}`}>
-        <img src={editor.logoPreviewUrl(kind)} alt={`${label} preview`} className="max-h-full max-w-full object-contain" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-[#5F4C2A]">{label}</p>
-        <p className="text-xs text-[#8A7B5A]">{hint}</p>
+    <div className="py-5 first:pt-0">
+      <div className="flex items-center gap-3">
+        <span className={`flex h-14 w-28 shrink-0 items-center justify-center rounded-xl p-2 ${dark ? "bg-admin-gold" : "border border-admin-line bg-white"}`}>
+          <img src={editor.logoPreviewUrl(kind)} alt={`${label} preview`} className="max-h-full max-w-full object-contain" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-medium text-admin-ink">{label}</p>
+          <p className="text-[13px] text-admin-muted">{hint}</p>
+        </div>
       </div>
-      <div className="flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button onClick={() => input.current?.click()} icon={<Upload className="h-4 w-4" />}>
+          {isCustom ? "Replace" : "Upload"}
+        </Button>
         {isCustom ? (
-          <GhostButton onClick={() => editor.resetLogo(kind)}>
-            <RotateCcw className="h-3.5 w-3.5" /> Default
-          </GhostButton>
+          <Button variant="ghost" onClick={() => editor.resetLogo(kind)} icon={<RotateCcw className="h-4 w-4" />}>
+            Use default
+          </Button>
         ) : null}
-        <GhostButton onClick={() => input.current?.click()}>
-          <Upload className="h-3.5 w-3.5" /> {isCustom ? "Replace" : "Upload"}
-        </GhostButton>
         <input
           ref={input}
           type="file"
@@ -109,19 +121,5 @@ function LogoRow({ editor, kind, label, hint, dark }: { editor: DesignEditor; ki
         />
       </div>
     </div>
-  );
-}
-
-function IconButton({ label, children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      {...props}
-      className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/90 text-[#2D2515] shadow transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
-    >
-      {children}
-    </button>
   );
 }

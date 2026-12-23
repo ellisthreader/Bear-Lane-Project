@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "@inertiajs/react";
-import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
-import AdminTopNav from "@/Components/Admin/AdminTopNav";
+import { ChevronRight } from "lucide-react";
+import { AdminPage, Card, EmptyState, SearchInput } from "@/Components/Admin/ui";
 
 type AdminUser = {
   id: number;
@@ -26,40 +26,46 @@ export default function UsersPage({ users = [] }: UsersPageProps) {
   }, [query, users]);
 
   return (
-    <AuthenticatedLayout>
-      <AdminTopNav />
-      <div className="min-h-screen bg-[#FAF8F2] px-6 py-10 text-[#2D2515] sm:px-10">
-        <div className="mx-auto w-full max-w-4xl rounded-3xl border border-[#E5D4AF] bg-white p-6 shadow-sm">
-          <h1 className="text-2xl font-bold">Users</h1>
-          <p className="mt-1 text-sm text-[#6B5A34]">Click a username to open full user details.</p>
+    <AdminPage title="Customers" description={`${users.length} ${users.length === 1 ? "account" : "accounts"}`}>
+      <SearchInput
+        aria-label="Search customers"
+        placeholder="Search by name, email or username"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
 
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search users..."
-            className="mt-4 w-full rounded-xl border border-[#E5D4AF] bg-[#FFFCF4] px-4 py-2.5 text-sm focus:border-[#C6A75E] focus:outline-none"
+      <Card padding="none" className="overflow-hidden">
+        {filteredUsers.length === 0 ? (
+          <EmptyState
+            title="No customers found"
+            description={query.trim() ? "Try a different name, email or username." : undefined}
           />
-
-          <div className="mt-5 divide-y divide-[#EDE0BF] rounded-2xl border border-[#E5D4AF] bg-[#FFFEFA]">
-            {filteredUsers.length === 0 ? (
-              <p className="px-4 py-6 text-sm text-[#8A6D2B]">No users found.</p>
-            ) : (
-              filteredUsers.map((user) => (
-                <div key={user.id} className="grid grid-cols-1 gap-1 px-4 py-3 md:grid-cols-[1fr_1fr_1.2fr] md:items-center">
-                  <Link
-                    href={`/admin/users/${user.id}`}
-                    className="text-sm font-semibold text-[#8A6D2B] underline-offset-4 hover:underline"
+        ) : (
+          <ul className="divide-y divide-admin-line">
+            {filteredUsers.map((user) => (
+              <li key={user.id}>
+                <Link
+                  href={`/admin/users/${user.id}`}
+                  className="flex min-h-[72px] items-center gap-3.5 px-4 py-3 transition hover:bg-admin-canvas focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-admin-gold sm:px-6"
+                >
+                  <span
+                    aria-hidden
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-admin-tint text-base font-semibold text-admin-accent"
                   >
-                    {user.username}
-                  </Link>
-                  <p className="text-sm text-[#5F4D27]">{user.name}</p>
-                  <p className="truncate text-sm text-[#5F4D27]">{user.email}</p>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
-    </AuthenticatedLayout>
+                    {String(user.name || user.username || "C").charAt(0).toUpperCase()}
+                  </span>
+                  <span className="block min-w-0 flex-1 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,0.9fr)] md:items-center md:gap-4">
+                    <span className="block truncate text-[15px] font-semibold text-admin-ink">{user.name || user.username}</span>
+                    <span className="block truncate text-sm text-admin-body">{user.email}</span>
+                    <span className="block truncate text-sm text-admin-muted">@{user.username}</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-admin-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </AdminPage>
   );
 }

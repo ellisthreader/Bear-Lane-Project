@@ -183,7 +183,7 @@ export default function SortableList<T>({
             key={String(key)}
             data-sortable-key={String(key)}
             className={`transition-[transform,opacity,box-shadow] duration-150 ${
-              isDragging ? "z-10 scale-[1.01] opacity-90 shadow-[0_18px_40px_rgba(63,47,17,0.18)]" : ""
+              isDragging ? "relative z-10 rounded-xl bg-white opacity-95 shadow-[0_10px_28px_rgba(29,26,20,0.14)]" : ""
             } ${itemClassName}`}
           >
             {renderItem(item, {
@@ -206,7 +206,7 @@ export function DragHandle({ handleProps, className = "" }: { handleProps: DragH
   return (
     <span
       {...handleProps}
-      className={`inline-flex h-9 w-7 shrink-0 items-center justify-center rounded-lg text-[#B3A585] transition hover:bg-[#F6EFDF] hover:text-[#6B5A34] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C6A75E]/50 ${handleProps.className} ${className}`}
+      className={`inline-flex h-10 w-7 shrink-0 items-center justify-center rounded-lg text-admin-muted transition hover:bg-admin-sunken hover:text-admin-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-admin-gold ${handleProps.className} ${className}`}
     >
       <GripVertical className="h-4 w-4" />
     </span>

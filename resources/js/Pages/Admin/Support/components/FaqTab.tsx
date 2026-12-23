@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { MessageCircleReply, Trash2 } from "lucide-react";
 import { useAdminSupport } from "@/Context/AdminSupportContext";
+import { Button, Card, Chip, EmptyState, Field, Notice, Textarea, Toggle } from "@/Components/Admin/ui";
 
 export default function FaqTab() {
   const { faqRequests, answerFaq, deleteFaq, saving } = useAdminSupport();
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [visibility, setVisibility] = useState<Record<number, boolean>>({});
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ faqId: number; message: string } | null>(null);
 
   const pendingFaqs = useMemo(
     () =>
@@ -31,13 +31,17 @@ export default function FaqTab() {
     [pendingFaqs]
   );
 
+  const publishedAnswers = faqRequests.filter(
+    (faq) => faq.status === "answered" && faq.is_public && Boolean((faq.answer || "").trim())
+  ).length;
+
   const saveAnswer = async (faqId: number) => {
     const question = faqRequests.find((entry) => entry.id === faqId);
     if (!question || question.is_readonly) return;
 
     const answer = (answers[faqId] ?? question.answer ?? "").trim();
     if (!answer) {
-      setError("Add an answer before publishing.");
+      setError({ faqId, message: "Add an answer before publishing." });
       return;
     }
 
@@ -50,105 +54,78 @@ export default function FaqTab() {
   };
 
   return (
-    <div className="space-y-3">
-      {sortedFaqs.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-[#DDCCA3] bg-[#FFFBF2] px-4 py-8 text-sm text-[#6B5A34]">
-          No unanswered FAQ requests right now. Answered items are counted in Published Answers.
-        </p>
-      ) : null}
+    <div className="space-y-4">
+      <p className="text-sm text-admin-muted">
+        {sortedFaqs.length} waiting for an answer · {publishedAnswers} answered and public
+      </p>
 
-      {sortedFaqs.map((faq) => {
-        const answer = answers[faq.id] ?? faq.answer ?? "";
-        const isPublic = visibility[faq.id] ?? faq.is_public;
+      <Card padding="none">
+        {sortedFaqs.length === 0 ? (
+          <EmptyState title="No questions waiting" description="Answered questions are counted above." />
+        ) : (
+          <ul className="divide-y divide-admin-line">
+            {sortedFaqs.map((faq) => {
+              const answer = answers[faq.id] ?? faq.answer ?? "";
+              const isPublic = visibility[faq.id] ?? faq.is_public;
+              const status = String(faq.status || "");
 
-        return (
-          <section key={faq.id} className="rounded-2xl border border-[#E7DCC2] bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.13em] text-[#8A6D2B]">
-                  {faq.status === "pending" ? "Pending request" : "Answered"}
-                </p>
-                <h2 className="mt-1 text-lg font-semibold text-[#2A2215]">{faq.question}</h2>
-                <p className="mt-1 text-xs text-[#73664E]">Submitted by {faq.asked_by.name}</p>
-              </div>
-              <div className="inline-flex items-center gap-2">
-                <span
-                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                    faq.status === "pending"
-                      ? "border border-[#E6D4AA] bg-[#FFF8E8] text-[#8A6D2B]"
-                      : "border border-[#C8DDBA] bg-[#F2F8EE] text-[#2E6A2B]"
-                  }`}
-                >
-                  {faq.status}
-                </span>
-                {faq.is_readonly ? (
-                  <span className="rounded-full border border-[#D9CFB6] bg-[#F8F4EA] px-2.5 py-1 text-xs font-semibold text-[#7A6B4A]">
-                    Static
-                  </span>
-                ) : null}
-              </div>
-            </div>
+              return (
+                <li key={faq.id} className="space-y-4 px-5 py-6 sm:px-6">
+                  <div>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h2 className="min-w-0 break-words text-[17px] font-semibold">{faq.question}</h2>
+                      <div className="flex gap-2">
+                        <Chip tone={status === "pending" ? "gold" : "success"}>
+                          {status.charAt(0).toUpperCase() + status.slice(1)}
+                        </Chip>
+                        {faq.is_readonly ? <Chip>Static</Chip> : null}
+                      </div>
+                    </div>
+                    <p className="text-[13px] text-admin-muted">Asked by {faq.asked_by.name}</p>
+                    {faq.details ? <p className="mt-2 break-words text-[15px] text-admin-body">{faq.details}</p> : null}
+                  </div>
 
-            {faq.details ? <p className="mt-2 text-sm text-[#5D503B]">{faq.details}</p> : null}
+                  <Field label="Your answer" htmlFor={`faq-answer-${faq.id}`}>
+                    <Textarea
+                      id={`faq-answer-${faq.id}`}
+                      value={answer}
+                      onChange={(event) => setAnswers((prev) => ({ ...prev, [faq.id]: event.target.value }))}
+                      disabled={faq.is_readonly}
+                      rows={4}
+                      placeholder="This is what appears on the FAQ page."
+                    />
+                  </Field>
 
-            <div className="mt-3">
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#7D704F]">
-                Admin answer
-              </label>
-              <textarea
-                value={answer}
-                onChange={(event) =>
-                  setAnswers((prev) => ({ ...prev, [faq.id]: event.target.value }))
-                }
-                disabled={faq.is_readonly}
-                rows={4}
-                className="w-full rounded-xl border border-[#E1D4B8] bg-[#FFFEFB] px-3 py-2 text-sm outline-none focus:border-[#C9A85B]"
-                placeholder="Type the answer that should appear on the FAQ page."
-              />
-            </div>
+                  <Toggle
+                    label="Show on the public FAQ page"
+                    checked={isPublic}
+                    onChange={(next) => setVisibility((prev) => ({ ...prev, [faq.id]: next }))}
+                    disabled={faq.is_readonly}
+                  />
 
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <label className="inline-flex items-center gap-2 text-sm text-[#5B4E38]">
-                <input
-                  type="checkbox"
-                  checked={isPublic}
-                  onChange={(event) =>
-                    setVisibility((prev) => ({ ...prev, [faq.id]: event.target.checked }))
-                  }
-                  disabled={faq.is_readonly}
-                  className="h-4 w-4 rounded border-[#D8C79F] text-[#B89443] focus:ring-[#B89443]"
-                />
-                Show on public FAQ page
-              </label>
-              <button
-                type="button"
-                disabled={saving || faq.is_readonly}
-                onClick={() => {
-                  void saveAnswer(faq.id);
-                }}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#B89443] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A58335] disabled:opacity-60"
-              >
-                <MessageCircleReply className="h-4 w-4" />
-                Save Answer
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => {
-                  if (!confirm("Delete this FAQ entry?")) return;
-                  void deleteFaq(faq.id);
-                }}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#E5C3BB] bg-[#FFF3F1] px-4 py-2.5 text-sm font-semibold text-[#8F2D22] transition hover:bg-[#FFE9E5] disabled:opacity-60"
-              >
-                <Trash2 className="h-4 w-4" />
-                Delete FAQ
-              </button>
-            </div>
-          </section>
-        );
-      })}
+                  {error?.faqId === faq.id ? <Notice tone="error">{error.message}</Notice> : null}
 
-      {error ? <p className="text-sm font-medium text-[#9A2F2F]">{error}</p> : null}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button variant="primary" disabled={saving || faq.is_readonly} onClick={() => void saveAnswer(faq.id)}>
+                      Save answer
+                    </Button>
+                    <Button
+                      variant="dangerGhost"
+                      disabled={saving}
+                      onClick={() => {
+                        if (!confirm("Delete this FAQ entry?")) return;
+                        void deleteFaq(faq.id);
+                      }}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 }

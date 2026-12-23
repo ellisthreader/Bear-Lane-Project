@@ -1,8 +1,20 @@
 import React from "react";
-import { Head, Link } from "@inertiajs/react";
-import { ArrowLeft, Pencil, Plus, Save, Trash2, X } from "lucide-react";
-import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
-import AdminTopNav from "@/Components/Admin/AdminTopNav";
+import { Pencil, Percent, Plus, Trash2 } from "lucide-react";
+import {
+  AdminPage,
+  Button,
+  Card,
+  Chip,
+  Dialog,
+  EmptyState,
+  Field,
+  IconButton,
+  Input,
+  Notice,
+  Select,
+  Toggle,
+  getCsrfToken,
+} from "@/Components/Admin/ui";
 
 type DiscountCode = {
   id: number;
@@ -32,8 +44,7 @@ type Props = {
   discountCodes: DiscountCode[];
 };
 
-const getCsrfToken = () =>
-  document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+const FORM_ID = "discount-code-form";
 
 const emptyForm: DiscountCodeForm = {
   code: "",
@@ -86,14 +97,42 @@ async function requestJson(url: string, options: RequestInit) {
   return payload as any;
 }
 
+const gives = (item: DiscountCode) =>
+  item.discount_type === "percent" ? `${item.discount_value}% off` : `£${item.discount_value.toFixed(2)} off`;
+
+const minimum = (item: DiscountCode) =>
+  item.minimum_order_value > 0 ? `Minimum order £${item.minimum_order_value.toFixed(2)}` : "No minimum order";
+
+const usage = (item: DiscountCode) => {
+  const times = item.times_used === 1 ? "time" : "times";
+  return item.usage_limit ? `Used ${item.times_used} of ${item.usage_limit} times` : `Used ${item.times_used} ${times}, no limit`;
+};
+
+const expiry = (item: DiscountCode) => {
+  if (!item.expiry_date) return "No expiry";
+  const date = new Date(`${item.expiry_date}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return `Expires ${item.expiry_date}`;
+  return `Expires ${date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
+};
+
 export default function DiscountCodes({ discountCodes }: Props) {
   const [codes, setCodes] = React.useState<DiscountCode[]>(discountCodes);
   const [createForm, setCreateForm] = React.useState<DiscountCodeForm>(emptyForm);
+  const [creating, setCreating] = React.useState(false);
   const [editingId, setEditingId] = React.useState<number | null>(null);
   const [editingForm, setEditingForm] = React.useState<DiscountCodeForm>(emptyForm);
   const [saving, setSaving] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+
+  const isEditing = editingId !== null;
+  const dialogOpen = creating || isEditing;
+
+  const startCreating = () => {
+    setCreating(true);
+    setError(null);
+    setMessage(null);
+  };
 
   const startEditing = (item: DiscountCode) => {
     setEditingId(item.id);
@@ -105,6 +144,12 @@ export default function DiscountCodes({ discountCodes }: Props) {
   const cancelEditing = () => {
     setEditingId(null);
     setEditingForm(emptyForm);
+  };
+
+  const closeDialog = () => {
+    setCreating(false);
+    cancelEditing();
+    setError(null);
   };
 
   const createCode = async (event: React.FormEvent) => {
@@ -121,6 +166,7 @@ export default function DiscountCodes({ discountCodes }: Props) {
 
       setCodes((prev) => [payload.discount_code as DiscountCode, ...prev]);
       setCreateForm(emptyForm);
+      setCreating(false);
       setMessage(payload.message || "Discount code created.");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to create discount code.");
@@ -176,218 +222,151 @@ export default function DiscountCodes({ discountCodes }: Props) {
     }
   };
 
-  const renderFormFields = (
-    form: DiscountCodeForm,
-    setForm: React.Dispatch<React.SetStateAction<DiscountCodeForm>>,
-    compact = false,
-  ) => (
-    <>
-      <label className="block">
-        <span className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#6B5A34]">Code name</span>
-        <input
+  const renderFormFields = (form: DiscountCodeForm, setForm: React.Dispatch<React.SetStateAction<DiscountCodeForm>>) => (
+    <div className="grid gap-5 sm:grid-cols-2">
+      <Field label="Code" htmlFor="discount-code" className="min-w-0 sm:col-span-2">
+        <Input
+          id="discount-code"
           type="text"
           value={form.code}
           onChange={(event) => setForm((prev) => ({ ...prev, code: event.target.value.toUpperCase() }))}
           placeholder="SAVE10"
-          className="w-full rounded-xl border border-[#DCC99D] bg-white px-3 py-2 text-sm"
           required
         />
-      </label>
-      <label className="block">
-        <span className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#6B5A34]">Type</span>
-        <select
+      </Field>
+      <Field label="Type" htmlFor="discount-type" className="min-w-0">
+        <Select
+          id="discount-type"
           value={form.discount_type}
-          onChange={(event) =>
-            setForm((prev) => ({ ...prev, discount_type: event.target.value as "percent" | "fixed" }))
-          }
-          className="w-full rounded-xl border border-[#DCC99D] bg-white px-3 py-2 text-sm"
+          onChange={(event) => setForm((prev) => ({ ...prev, discount_type: event.target.value as "percent" | "fixed" }))}
         >
           <option value="percent">Percentage</option>
           <option value="fixed">Fixed amount (£)</option>
-        </select>
-      </label>
-      <label className="block">
-        <span className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#6B5A34]">Value</span>
-        <input
+        </Select>
+      </Field>
+      <Field label={form.discount_type === "percent" ? "Percent off" : "Amount off (£)"} htmlFor="discount-value" className="min-w-0">
+        <Input
+          id="discount-value"
           type="number"
           min={0.01}
           step={form.discount_type === "percent" ? 1 : 0.01}
           value={form.discount_value}
-          onChange={(event) =>
-            setForm((prev) => ({ ...prev, discount_value: Number(event.target.value) || 0 }))
-          }
-          className="w-full rounded-xl border border-[#DCC99D] bg-white px-3 py-2 text-sm"
+          onChange={(event) => setForm((prev) => ({ ...prev, discount_value: Number(event.target.value) || 0 }))}
           required
         />
-      </label>
-      <label className="block">
-        <span className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#6B5A34]">Expiry date</span>
-        <input
+      </Field>
+      <Field label="Expiry date" htmlFor="discount-expiry" hint="Optional" className="min-w-0">
+        <Input
+          id="discount-expiry"
           type="date"
           value={form.expiry_date}
           onChange={(event) => setForm((prev) => ({ ...prev, expiry_date: event.target.value }))}
-          className="w-full rounded-xl border border-[#DCC99D] bg-white px-3 py-2 text-sm"
+          className="min-w-0"
         />
-      </label>
-      <label className="block">
-        <span className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#6B5A34]">Usage limit</span>
-        <input
+      </Field>
+      <Field label="Usage limit" htmlFor="discount-limit" hint="Optional" className="min-w-0">
+        <Input
+          id="discount-limit"
           type="number"
           min={1}
           step={1}
           value={form.usage_limit}
           onChange={(event) => setForm((prev) => ({ ...prev, usage_limit: event.target.value }))}
-          placeholder="Optional"
-          className="w-full rounded-xl border border-[#DCC99D] bg-white px-3 py-2 text-sm"
+          placeholder="No limit"
         />
-      </label>
-      <label className="block">
-        <span className="mb-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#6B5A34]">Minimum order (£)</span>
-        <input
+      </Field>
+      <Field label="Minimum order (£)" htmlFor="discount-minimum" className="min-w-0">
+        <Input
+          id="discount-minimum"
           type="number"
           min={0}
           step={0.01}
           value={form.minimum_order_value}
-          onChange={(event) =>
-            setForm((prev) => ({ ...prev, minimum_order_value: Number(event.target.value) || 0 }))
-          }
-          className="w-full rounded-xl border border-[#DCC99D] bg-white px-3 py-2 text-sm"
+          onChange={(event) => setForm((prev) => ({ ...prev, minimum_order_value: Number(event.target.value) || 0 }))}
         />
-      </label>
-      <label className={`flex items-center gap-2 ${compact ? "text-xs" : "text-sm"} font-medium text-[#6B5A34]`}>
-        <input
-          type="checkbox"
-          checked={form.active}
-          onChange={(event) => setForm((prev) => ({ ...prev, active: event.target.checked }))}
-          className="h-4 w-4 rounded border-[#CFAF67]"
-        />
-        Active
-      </label>
-    </>
+      </Field>
+      <div className="sm:col-span-2">
+        <Toggle checked={form.active} onChange={(next) => setForm((prev) => ({ ...prev, active: next }))} label="Active" />
+      </div>
+    </div>
   );
 
   return (
-    <AuthenticatedLayout>
-      <Head title="Admin Discount Codes" />
-      <AdminTopNav />
+    <AdminPage
+      title="Discount codes"
+      description="Money off that customers enter at checkout."
+      backHref="/admin/other"
+      backLabel="Settings"
+      width="narrow"
+      actions={
+        <Button variant="primary" size="md" icon={<Plus className="h-4 w-4" />} onClick={startCreating}>
+          New code
+        </Button>
+      }
+    >
+      {message ? <Notice tone="success">{message}</Notice> : null}
+      {error && !dialogOpen ? <Notice tone="error">{error}</Notice> : null}
 
-      <div className="min-h-screen bg-[#FAF8F2] px-4 py-8 text-[#2D2515] sm:px-8">
-        <div className="mx-auto w-full max-w-7xl space-y-5">
-          <div className="rounded-3xl border border-[#E5D4AF] bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6D2B]">OTHER / DISCOUNT CODES</p>
-                <h1 className="mt-1 text-2xl font-bold">Discount Codes</h1>
-                <p className="mt-1 text-sm text-[#6B5A34]">Create, edit, and delete active checkout coupon codes.</p>
-              </div>
-              <Link
-                href="/admin/other"
-                className="inline-flex items-center gap-2 rounded-xl border border-[#D6BB80] bg-white px-4 py-2 text-sm font-semibold text-[#7D6228] hover:border-[#C29A4F]"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </Link>
-            </div>
-          </div>
+      <Card padding="none">
+        {codes.length === 0 ? (
+          <EmptyState icon={<Percent className="h-5 w-5" />} title="No discount codes yet" description="Press New code to make your first one." />
+        ) : (
+          <ul className="divide-y divide-admin-line">
+            {codes.map((item) => (
+              <li key={item.id} className="flex items-center gap-3 px-5 py-4 sm:px-6">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <p className="break-all text-[15px] font-semibold text-admin-ink">{item.code}</p>
+                    <Chip tone={item.active ? "success" : "neutral"}>{item.active ? "Active" : "Inactive"}</Chip>
+                  </div>
+                  <p className="mt-1 text-sm text-admin-body">
+                    {gives(item)} · {minimum(item)}
+                  </p>
+                  <p className="text-[13px] text-admin-muted">
+                    {usage(item)} · {expiry(item)}
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+                  <IconButton label={`Edit ${item.code}`} onClick={() => startEditing(item)}>
+                    <Pencil className="h-4 w-4" />
+                  </IconButton>
+                  <IconButton label={`Delete ${item.code}`} tone="danger" onClick={() => deleteCode(item.id)} disabled={saving}>
+                    <Trash2 className="h-4 w-4" />
+                  </IconButton>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
-          <form onSubmit={createCode} className="rounded-2xl border border-[#E4D2AA] bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold">Create Discount Code</h2>
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#C6A75E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#B8994E] disabled:opacity-70"
-              >
-                <Plus className="h-4 w-4" />
+      <Dialog
+        open={dialogOpen}
+        onClose={closeDialog}
+        title={isEditing ? "Edit code" : "New code"}
+        footer={
+          <>
+            <Button variant="ghost" size="md" onClick={closeDialog}>
+              Cancel
+            </Button>
+            {isEditing ? (
+              <Button key="save" variant="primary" size="md" onClick={saveEdit} disabled={saving}>
+                Save changes
+              </Button>
+            ) : (
+              <Button key="add" type="submit" form={FORM_ID} variant="primary" size="md" disabled={saving}>
                 Add code
-              </button>
-            </div>
-            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">{renderFormFields(createForm, setCreateForm)}</div>
-          </form>
-
-          <div className="rounded-2xl border border-[#E4D2AA] bg-white p-5 shadow-sm">
-            <h2 className="text-lg font-semibold">Existing Codes</h2>
-            <div className="mt-4 space-y-3">
-              {codes.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-[#DCC99D] p-4 text-sm text-[#6B5A34]">No discount codes created yet.</p>
-              ) : (
-                codes.map((item) => {
-                  const isEditing = editingId === item.id;
-                  return (
-                    <div key={item.id} className="rounded-xl border border-[#E8D8B5] bg-[#FFFDF7] p-4">
-                      {isEditing ? (
-                        <>
-                          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">{renderFormFields(editingForm, setEditingForm, true)}</div>
-                          <div className="mt-3 flex flex-wrap justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={cancelEditing}
-                              className="inline-flex items-center gap-2 rounded-lg border border-[#DCC99D] px-3 py-1.5 text-xs font-semibold text-[#6B5A34]"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={saveEdit}
-                              disabled={saving}
-                              className="inline-flex items-center gap-2 rounded-lg bg-[#8A6D2B] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-70"
-                            >
-                              <Save className="h-3.5 w-3.5" />
-                              Save
-                            </button>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <p className="text-base font-semibold text-[#2D2515]">{item.code}</p>
-                            <p className="text-sm text-[#6B5A34]">
-                              {item.discount_type === "percent" ? `${item.discount_value}% off` : `£${item.discount_value.toFixed(2)} off`} • Min order £{item.minimum_order_value.toFixed(2)}
-                            </p>
-                            <p className="text-xs text-[#6B5A34]">
-                              Usage: {item.times_used}
-                              {item.usage_limit ? ` / ${item.usage_limit}` : " (unlimited)"} • Expires: {item.expiry_date || "No expiry"}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`rounded-full px-2 py-1 text-[11px] font-semibold uppercase tracking-wide ${
-                                item.active ? "bg-emerald-100 text-emerald-700" : "bg-gray-200 text-gray-600"
-                              }`}
-                            >
-                              {item.active ? "Active" : "Inactive"}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => startEditing(item)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCC99D] text-[#6B5A34]"
-                              aria-label={`Edit ${item.code}`}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => deleteCode(item.id)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 text-red-600"
-                              aria-label={`Delete ${item.code}`}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {message ? <p className="mt-3 text-sm text-emerald-700">{message}</p> : null}
-            {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
-          </div>
-        </div>
-      </div>
-    </AuthenticatedLayout>
+              </Button>
+            )}
+          </>
+        }
+      >
+        {/* Editing is checked by the server only, so the browser rules apply to new codes alone. */}
+        <form id={FORM_ID} noValidate={isEditing} onSubmit={isEditing ? (event) => event.preventDefault() : createCode} className="space-y-5">
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          {isEditing ? renderFormFields(editingForm, setEditingForm) : renderFormFields(createForm, setCreateForm)}
+        </form>
+      </Dialog>
+    </AdminPage>
   );
 }

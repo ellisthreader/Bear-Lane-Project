@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertCircle, Check, Images, Layers, Package, Palette, Plus, Ruler, Trash2, Upload, X } from "lucide-react";
-import { Button, Chip, IconButton, Input, PlusMinusButton, Select, Stepper } from "@/Components/Admin/ui";
+import { AlertCircle, Check, Package, Palette, Plus, Trash2, Upload, X } from "lucide-react";
+import { Button, IconButton, Input, PlusMinusButton, Select, Stepper } from "@/Components/Admin/ui";
 import {
   COMMON_COLOURS,
   MANUAL_PARCEL_KEY,
@@ -45,7 +45,7 @@ type Props = {
   onOpenDeliverySettings?: () => void;
 };
 
-const panelClass = "rounded-2xl border border-[#EBE2CF] bg-white p-4 sm:p-5";
+const panelClass = "py-7 first:pt-0 last:pb-0";
 
 const normalizeSize = (value: string) => value.trim().toUpperCase();
 
@@ -175,20 +175,11 @@ export default function VariantStudio({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[125] flex items-stretch justify-center bg-[#1F1A13]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="Colours, sizes and parcels">
-      <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden bg-[#FAF7F0] shadow-[0_40px_90px_rgba(31,26,19,0.45)] sm:h-[min(92vh,900px)] sm:rounded-3xl">
+    <div className="fixed inset-0 z-[125] flex items-stretch justify-center bg-black/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="Colours, sizes and parcels">
+      <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden bg-white text-admin-ink shadow-2xl sm:h-[min(92vh,900px)] sm:rounded-2xl">
         {/* Header */}
-        <header className="flex items-center justify-between gap-3 border-b border-[#EBE2CF] bg-white px-5 py-4 sm:px-6">
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#A38A4F]">Product editor</p>
-            <h2 className="mt-0.5 text-lg font-black text-[#1F1A13] sm:text-xl">Colours, sizes & parcels</h2>
-          </div>
-          <div className="hidden items-center gap-2 text-xs font-semibold text-[#6B5A34] md:flex">
-            <Chip><Palette className="h-3 w-3" /> {colours.length} colour{colours.length === 1 ? "" : "s"}</Chip>
-            <Chip><Ruler className="h-3 w-3" /> {totalSizes} size{totalSizes === 1 ? "" : "s"}</Chip>
-            <Chip><Images className="h-3 w-3" /> {totalImages} picture{totalImages === 1 ? "" : "s"}</Chip>
-            <Chip><Layers className="h-3 w-3" /> {totalStock} in stock</Chip>
-          </div>
+        <header className="flex items-center justify-between gap-3 border-b border-admin-line bg-white px-5 py-4 sm:px-6">
+          <h2 className="min-w-0 text-lg font-semibold sm:text-xl">Colours, sizes and parcels</h2>
           <IconButton label="Close" onClick={onClose}>
             <X className="h-4 w-4" />
           </IconButton>
@@ -197,9 +188,9 @@ export default function VariantStudio({
         {/* Body */}
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           {/* Colour rail */}
-          <aside className="border-b border-[#EBE2CF] bg-white md:w-64 md:shrink-0 md:border-b-0 md:border-r">
+          <aside className="border-b border-admin-line bg-white md:w-64 md:shrink-0 md:border-b-0 md:border-r">
             <div className="flex items-center justify-between px-4 pt-4 md:px-5">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#8A6D2B]">Colours</p>
+              <p className="text-sm font-semibold">Colours</p>
               <PlusMinusButton mode="add" label="Add colour" onClick={addColour} size="sm" />
             </div>
             <div className="flex gap-2 overflow-x-auto px-4 pb-4 pt-3 md:flex-col md:overflow-visible md:px-3">
@@ -217,8 +208,8 @@ export default function VariantStudio({
                     }}
                     className={`group flex min-w-[200px] items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition md:min-w-0 ${
                       active
-                        ? "border-[#1F1A12] bg-[#1F1A12] text-white shadow-md"
-                        : "border-[#EBE2CF] bg-white text-[#1F1A13] hover:border-[#C6A75E]"
+                        ? "border-admin-ink bg-admin-ink text-white shadow-md"
+                        : "border-admin-line bg-white text-admin-ink hover:border-admin-gold"
                     }`}
                   >
                     <span
@@ -226,17 +217,17 @@ export default function VariantStudio({
                       style={{ backgroundColor: hex ?? (active ? "#3A3021" : "#F1EADB") }}
                       aria-hidden="true"
                     >
-                      {!hex ? <Palette className={`h-3.5 w-3.5 ${active ? "text-white/70" : "text-[#9A8C6A]"}`} /> : null}
+                      {!hex ? <Palette className={`h-3.5 w-3.5 ${active ? "text-white/70" : "text-admin-muted"}`} /> : null}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{colourLabel(colour, index)}</span>
-                      <span className={`block text-[11px] ${active ? "text-white/70" : "text-[#8F8060]"}`}>
+                      <span className={`block text-[13px] ${active ? "text-white/70" : "text-admin-muted"}`}>
                         {colour.variants.length} size{colour.variants.length === 1 ? "" : "s"} · {colour.imageUrls.filter(Boolean).length} pic
                         {colour.imageUrls.filter(Boolean).length === 1 ? "" : "s"}
                       </span>
                     </span>
                     {issues > 0 ? (
-                      <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#B42318] px-1.5 text-[10px] font-bold text-white" title={`${issues} issue(s)`}>
+                      <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-admin-danger px-1.5 text-xs font-bold text-white" title={`${issues} issue(s)`}>
                         {issues}
                       </span>
                     ) : null}
@@ -244,7 +235,7 @@ export default function VariantStudio({
                 );
               })}
             </div>
-            {errors.colours ? <p className="px-5 pb-4 text-xs font-medium text-[#A63D2F]">{errors.colours}</p> : null}
+            {errors.colours ? <p className="px-5 pb-4 text-xs font-medium text-admin-danger">{errors.colours}</p> : null}
           </aside>
 
           {/* Editor */}
@@ -256,9 +247,9 @@ export default function VariantStudio({
                 </Button>
               </div>
             ) : (
-              <div className="mx-auto max-w-3xl space-y-4">
+              <div className="mx-auto max-w-3xl divide-y divide-admin-line">
                 {colourErrors(activeColour.id).length > 0 ? (
-                  <div className="flex items-start gap-2 rounded-xl border border-[#F0CFC8] bg-[#FFF5F3] px-3.5 py-3 text-sm text-[#A63D2F]" role="alert">
+                  <div className="flex items-start gap-2 rounded-xl border border-transparent bg-admin-danger-tint px-3.5 py-3 text-sm text-admin-danger" role="alert">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                     <ul className="space-y-0.5">
                       {colourErrors(activeColour.id).map((message) => (
@@ -272,8 +263,8 @@ export default function VariantStudio({
                 <section className={panelClass}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#8A6D2B]">1 · Colour</p>
-                      <h3 className="mt-0.5 text-base font-bold text-[#1F1A13]">{colourLabel(activeColour, activeIndex)}</h3>
+                      <h3 className="text-[17px] font-semibold">1. Colour</h3>
+                      <p className="mt-0.5 text-sm text-admin-muted">{colourLabel(activeColour, activeIndex)}</p>
                     </div>
                     {colours.length > 1 ? (
                       <Button
@@ -299,7 +290,7 @@ export default function VariantStudio({
                             setCustomColour("");
                           }}
                           className={`inline-flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-xs font-semibold transition ${
-                            selected ? "border-[#1F1A12] bg-[#1F1A12] text-white" : "border-[#E7DCC3] bg-white text-[#4E3F1F] hover:border-[#C6A75E]"
+                            selected ? "border-admin-ink bg-admin-ink text-white" : "border-admin-line-strong bg-white text-admin-body hover:border-admin-gold"
                           }`}
                           aria-pressed={selected}
                         >
@@ -321,7 +312,7 @@ export default function VariantStudio({
                       className="sm:max-w-sm"
                     />
                     {errors[`colour.${activeColour.id}.name`] ? (
-                      <p className="text-xs font-medium text-[#A63D2F] sm:self-center">{errors[`colour.${activeColour.id}.name`]}</p>
+                      <p className="text-xs font-medium text-admin-danger sm:self-center">{errors[`colour.${activeColour.id}.name`]}</p>
                     ) : null}
                   </div>
                 </section>
@@ -330,15 +321,11 @@ export default function VariantStudio({
                 <section className={panelClass}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#8A6D2B]">2 · Pictures</p>
-                      <h3 className="mt-0.5 text-base font-bold text-[#1F1A13]">
+                      <h3 className="text-[17px] font-semibold">2. Pictures</h3>
+                      <p className="mt-0.5 text-sm text-admin-muted">
                         {activeColour.imageUrls.filter(Boolean).length} uploaded
-                        {!isPremade ? (
-                          <span className="ml-2 text-xs font-semibold text-[#8F8060]">
-                            · {activeColour.imageUrls.filter((url) => isValidRestrictedBox(activeColour.imageBoxes[url])).length} with print area
-                          </span>
-                        ) : null}
-                      </h3>
+                        {!isPremade ? `, ${activeColour.imageUrls.filter((url) => isValidRestrictedBox(activeColour.imageBoxes[url])).length} with a print area` : ""}
+                      </p>
                     </div>
                     <Button variant="gold" size="sm" icon={<Upload className="h-4 w-4" />} loading={uploading} onClick={() => onUploadImages(activeColour.id)}>
                       Upload pictures
@@ -351,12 +338,12 @@ export default function VariantStudio({
                       .map((url, index) => {
                         const hasBox = isValidRestrictedBox(activeColour.imageBoxes[url]);
                         return (
-                          <div key={`${url}-${index}`} className="group relative aspect-[4/5] overflow-hidden rounded-xl border border-[#EBE2CF] bg-[#F4EFE2]">
+                          <div key={`${url}-${index}`} className="group relative aspect-[4/5] overflow-hidden rounded-xl border border-admin-line bg-admin-sunken">
                             <img src={url} alt={`${colourLabel(activeColour, activeIndex)} ${index + 1}`} loading="lazy" decoding="async" className="h-full w-full object-contain" />
                             <button
                               type="button"
                               onClick={() => onRemoveImage(activeColour.id, url)}
-                              className="absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#A63D2F] shadow transition hover:bg-white"
+                              className="absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-admin-danger shadow transition hover:bg-white"
                               aria-label={`Remove picture ${index + 1}`}
                             >
                               <X className="h-3.5 w-3.5" />
@@ -365,8 +352,8 @@ export default function VariantStudio({
                               <button
                                 type="button"
                                 onClick={() => onEditRestrictedBox(activeColour.id, url)}
-                                className={`absolute inset-x-1.5 bottom-1.5 inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold uppercase tracking-[0.06em] text-white transition ${
-                                  hasBox ? "bg-[#16A34A]/95 hover:bg-[#15803D]" : "bg-[#B45309]/95 hover:bg-[#92400E]"
+                                className={`absolute inset-x-1.5 bottom-1.5 inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[13px] font-semibold text-white transition ${
+                                  hasBox ? "bg-admin-success hover:bg-[#145329]" : "bg-admin-warn hover:bg-[#6E4700]"
                                 }`}
                               >
                                 {hasBox ? <Check className="h-3 w-3" /> : null}
@@ -379,19 +366,19 @@ export default function VariantStudio({
                     <button
                       type="button"
                       onClick={() => onUploadImages(activeColour.id)}
-                      className="flex aspect-[4/5] flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#DFD3B7] bg-[#FFFDF8] text-[#8A6D2B] transition hover:border-[#C6A75E] hover:bg-[#FFF8E7]"
+                      className="flex aspect-[4/5] flex-col items-center justify-center rounded-xl border-2 border-dashed border-admin-line-strong bg-admin-canvas text-admin-accent transition hover:border-admin-gold hover:bg-admin-tint"
                     >
                       <Plus className="h-6 w-6" />
-                      <span className="mt-1 text-[11px] font-bold uppercase tracking-[0.08em]">Add</span>
+                      <span className="mt-1 text-[13px] font-semibold">Add</span>
                     </button>
                   </div>
                   {errors[`colour.${activeColour.id}.images`] || errors[`colour.${activeColour.id}.image_boxes`] ? (
-                    <p className="mt-2 text-xs font-medium text-[#A63D2F]">
+                    <p className="mt-2 text-xs font-medium text-admin-danger">
                       {errors[`colour.${activeColour.id}.images`] || errors[`colour.${activeColour.id}.image_boxes`]}
                     </p>
                   ) : null}
                   {!isPremade ? (
-                    <p className="mt-2 text-xs text-[#8F8060]">The print area is where customers can place their design on each picture.</p>
+                    <p className="mt-2 text-xs text-admin-muted">The print area is where customers can place their design on each picture.</p>
                   ) : null}
                 </section>
 
@@ -399,15 +386,15 @@ export default function VariantStudio({
                 <section className={panelClass}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#8A6D2B]">3 · Sizes & quantities</p>
-                      <h3 className="mt-0.5 text-base font-bold text-[#1F1A13]">Tap a size to add it</h3>
+                      <h3 className="text-[17px] font-semibold">3. Sizes and quantities</h3>
+                      <p className="mt-0.5 text-sm text-admin-muted">Tap a size to add it.</p>
                     </div>
                   </div>
 
                   <div className="mt-3 space-y-2">
                     {SIZE_GROUPS.map((group) => (
                       <div key={group.key} className="flex flex-wrap items-center gap-1.5">
-                        <span className="mr-1 w-20 shrink-0 text-[10px] font-bold uppercase tracking-[0.12em] text-[#9A8C6A]">{group.label}</span>
+                        <span className="mr-1 w-20 shrink-0 text-[13px] text-admin-muted">{group.label}</span>
                         {group.options.map((size) => {
                           const exists = activeColour.variants.some((variant) => normalizeSize(variant.size) === normalizeSize(size));
                           return (
@@ -418,8 +405,8 @@ export default function VariantStudio({
                               disabled={exists}
                               className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
                                 exists
-                                  ? "cursor-default border-[#1F1A12] bg-[#1F1A12] text-white"
-                                  : "border-[#E7DCC3] bg-white text-[#4E3F1F] hover:border-[#C6A75E] hover:bg-[#FFF8E7]"
+                                  ? "cursor-default border-admin-ink bg-admin-ink text-white"
+                                  : "border-admin-line-strong bg-white text-admin-body hover:border-admin-gold hover:bg-admin-tint"
                               }`}
                             >
                               {size}
@@ -443,17 +430,17 @@ export default function VariantStudio({
                     </form>
                   </div>
 
-                  <div className="mt-4 overflow-hidden rounded-xl border border-[#EBE2CF]">
-                    <div className="hidden grid-cols-[minmax(0,1.1fr)_150px_minmax(0,1.6fr)_44px] gap-3 bg-[#FAF6EC] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.1em] text-[#7A6742] sm:grid">
+                  <div className="mt-4 overflow-hidden rounded-xl border border-admin-line">
+                    <div className="hidden grid-cols-[minmax(0,1.1fr)_150px_minmax(0,1.6fr)_44px] gap-3 bg-admin-sunken px-3 py-2 text-[13px] font-medium text-admin-muted sm:grid">
                       <span>Size</span>
                       <span>Quantity</span>
                       <span>Parcel</span>
                       <span />
                     </div>
                     {activeColour.variants.length === 0 ? (
-                      <p className="px-3 py-6 text-center text-sm text-[#8F8060]">No sizes yet. Tap a size above to add one.</p>
+                      <p className="px-3 py-6 text-center text-sm text-admin-muted">No sizes yet. Tap a size above to add one.</p>
                     ) : (
-                      <ul className="divide-y divide-[#F0E8D8]">
+                      <ul className="divide-y divide-admin-line">
                         {activeColour.variants.map((variant, index) => {
                           const option = findParcelOption(parcelOptions, variant.parcelSize);
                           const stock = Math.max(0, Math.floor(Number(variant.stock) || 0));
@@ -464,7 +451,7 @@ export default function VariantStudio({
                             <li key={variant.id} className="bg-white px-3 py-2.5">
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.1fr)_150px_minmax(0,1.6fr)_44px] sm:items-center sm:gap-3">
                                 <div className="flex items-center gap-2">
-                                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#F6EFDF] text-[11px] font-bold text-[#6B5A34]">{index + 1}</span>
+                                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-admin-sunken text-[13px] font-bold text-admin-body">{index + 1}</span>
                                   <Input
                                     value={variant.size}
                                     onChange={(event) => updateVariant(activeColour.id, variant.id, (row) => ({ ...row, size: event.target.value.toUpperCase() }))}
@@ -473,7 +460,7 @@ export default function VariantStudio({
                                   />
                                 </div>
                                 <div className="flex items-center gap-2">
-                                  <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#9A8C6A] sm:hidden">Qty</span>
+                                  <span className="text-[13px] text-admin-muted sm:hidden">Quantity</span>
                                   <Stepper
                                     value={stock}
                                     min={0}
@@ -534,13 +521,13 @@ export default function VariantStudio({
                                   ))}
                                 </div>
                               ) : option ? (
-                                <p className="mt-1.5 pl-9 text-[11px] text-[#8F8060]">
+                                <p className="mt-1.5 pl-9 text-[13px] text-admin-muted">
                                   Up to {option.max_weight_kg}kg · {option.length_cm} × {option.width_cm} × {option.height_cm} cm
                                   {option.description ? ` · ${option.description}` : ""}
                                 </p>
                               ) : null}
                               {sizeError || stockError || parcelError ? (
-                                <p className="mt-1.5 pl-9 text-xs font-medium text-[#A63D2F]">{sizeError || stockError || parcelError}</p>
+                                <p className="mt-1.5 pl-9 text-xs font-medium text-admin-danger">{sizeError || stockError || parcelError}</p>
                               ) : null}
                             </li>
                           );
@@ -549,7 +536,7 @@ export default function VariantStudio({
                     )}
                   </div>
                   {errors[`colour.${activeColour.id}.variants`] ? (
-                    <p className="mt-2 text-xs font-medium text-[#A63D2F]">{errors[`colour.${activeColour.id}.variants`]}</p>
+                    <p className="mt-2 text-xs font-medium text-admin-danger">{errors[`colour.${activeColour.id}.variants`]}</p>
                   ) : null}
                 </section>
 
@@ -557,9 +544,8 @@ export default function VariantStudio({
                 <section className={panelClass}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#8A6D2B]">4 · Parcel option</p>
-                      <h3 className="mt-0.5 text-base font-bold text-[#1F1A13]">Pick a parcel to apply to every size</h3>
-                      <p className="mt-1 text-xs text-[#8F8060]">Each size keeps its own choice above; this is the quick way to set them all at once.</p>
+                      <h3 className="text-[17px] font-semibold">4. Parcel</h3>
+                      <p className="mt-0.5 text-sm text-admin-muted">Set every size at once. Each size can still have its own above.</p>
                     </div>
                     {onOpenDeliverySettings ? (
                       <Button variant="ghost" size="xs" icon={<Package className="h-3.5 w-3.5" />} onClick={onOpenDeliverySettings}>
@@ -569,7 +555,7 @@ export default function VariantStudio({
                   </div>
 
                   {enabledCarriers.length === 0 ? (
-                    <p className="mt-3 rounded-xl border border-dashed border-[#DFD3B7] bg-[#FFFDF8] px-3 py-4 text-sm text-[#7A6640]">
+                    <p className="mt-3 rounded-xl border border-dashed border-admin-line-strong bg-admin-canvas px-3 py-4 text-sm text-admin-muted">
                       No carriers are enabled. Enable one in Delivery & Carriers, or use Manual on each size.
                     </p>
                   ) : (
@@ -581,7 +567,7 @@ export default function VariantStudio({
                             type="button"
                             onClick={() => setParcelCarrierTab(carrier.key)}
                             className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
-                              parcelCarrierTab === carrier.key ? "border-[#1F1A12] bg-[#1F1A12] text-white" : "border-[#E7DCC3] bg-white text-[#4E3F1F] hover:border-[#C6A75E]"
+                              parcelCarrierTab === carrier.key ? "border-admin-ink bg-admin-ink text-white" : "border-admin-line-strong bg-white text-admin-body hover:border-admin-gold"
                             }`}
                           >
                             {carrier.logo_url ? <img src={carrier.logo_url} alt="" className="h-4 w-4 rounded-sm bg-white object-contain" /> : null}
@@ -600,21 +586,21 @@ export default function VariantStudio({
                               onClick={() => applyParcelToAll(activeColour.id, option.key)}
                               className={`rounded-xl border p-3 text-left transition ${
                                 usedByAll
-                                  ? "border-[#1F1A12] bg-[#FFF8E7] shadow-sm"
+                                  ? "border-admin-ink bg-admin-tint shadow-sm"
                                   : usedBySome
-                                    ? "border-[#C6A75E] bg-white"
-                                    : "border-[#EBE2CF] bg-white hover:border-[#C6A75E]"
+                                    ? "border-admin-gold bg-white"
+                                    : "border-admin-line bg-white hover:border-admin-gold"
                               }`}
                             >
                               <div className="flex items-center justify-between">
-                                <p className="text-sm font-bold text-[#1F1A13]">{option.label}</p>
-                                {usedByAll ? <Check className="h-4 w-4 text-[#1F1A12]" /> : null}
+                                <p className="text-sm font-bold text-admin-ink">{option.label}</p>
+                                {usedByAll ? <Check className="h-4 w-4 text-admin-ink" /> : null}
                               </div>
-                              <p className="mt-1 text-[11px] text-[#6B5A34]">Up to {option.max_weight_kg}kg</p>
-                              <p className="text-[11px] text-[#6B5A34]">
+                              <p className="mt-1 text-[13px] text-admin-body">Up to {option.max_weight_kg}kg</p>
+                              <p className="text-[13px] text-admin-body">
                                 {option.length_cm} × {option.width_cm} × {option.height_cm} cm
                               </p>
-                              {option.price_label ? <p className="mt-1 text-[11px] font-semibold text-[#8A6D2B]">{option.price_label}</p> : null}
+                              {option.price_label ? <p className="mt-1 text-[13px] font-semibold text-admin-accent">{option.price_label}</p> : null}
                             </button>
                           );
                         })}
@@ -623,12 +609,12 @@ export default function VariantStudio({
                           onClick={() => applyParcelToAll(activeColour.id, MANUAL_PARCEL_KEY)}
                           className={`rounded-xl border border-dashed p-3 text-left transition ${
                             activeColour.variants.length > 0 && activeColour.variants.every((variant) => variant.parcelSize === MANUAL_PARCEL_KEY)
-                              ? "border-[#1F1A12] bg-[#FFF8E7]"
-                              : "border-[#DFD3B7] bg-[#FFFDF8] hover:border-[#C6A75E]"
+                              ? "border-admin-ink bg-admin-tint"
+                              : "border-admin-line-strong bg-admin-canvas hover:border-admin-gold"
                           }`}
                         >
-                          <p className="text-sm font-bold text-[#1F1A13]">Manual</p>
-                          <p className="mt-1 text-[11px] text-[#6B5A34]">Enter weight and dimensions per size.</p>
+                          <p className="text-sm font-bold text-admin-ink">Manual</p>
+                          <p className="mt-1 text-[13px] text-admin-body">Enter weight and dimensions per size.</p>
                         </button>
                       </div>
                     </>
@@ -640,9 +626,9 @@ export default function VariantStudio({
         </div>
 
         {/* Footer */}
-        <footer className="flex items-center justify-between gap-3 border-t border-[#EBE2CF] bg-white px-5 py-3 sm:px-6">
-          <p className="text-xs text-[#8F8060]">
-            {colours.length} colour{colours.length === 1 ? "" : "s"} · {totalSizes} size{totalSizes === 1 ? "" : "s"} · {totalImages} picture{totalImages === 1 ? "" : "s"}
+        <footer className="flex items-center justify-between gap-3 border-t border-admin-line bg-white px-5 py-3 sm:px-6">
+          <p className="text-xs text-admin-muted">
+            {colours.length} colour{colours.length === 1 ? "" : "s"} · {totalSizes} size{totalSizes === 1 ? "" : "s"} · {totalImages} picture{totalImages === 1 ? "" : "s"} · {totalStock} in stock
           </p>
           <div className="flex items-center gap-2">
             <Button variant="secondary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={addColour}>

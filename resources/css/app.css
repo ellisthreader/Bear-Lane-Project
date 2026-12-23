@@ -73,3 +73,16 @@ html.bl-dragging * {
   cursor: grabbing !important;
   user-select: none !important;
 }
+
+/*
+ * Admin console: make room for the fixed sidebar drawn by Components/Admin/AdminTopNav. Scoped with
+ * :has() so admin screens without the menu (the product page builder) keep the full width.
+ */
+main:has([data-admin-nav]) {
+  background: #f7f6f3;
+}
+@media (min-width: 1024px) {
+  main:has([data-admin-nav]) {
+    padding-left: 248px;
+  }
+}

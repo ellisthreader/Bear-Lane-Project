@@ -4,39 +4,36 @@ import { toast } from "react-toastify";
 import {
   Check,
   ChevronRight,
-  CornerDownRight,
   FolderTree,
-  Minus,
+  MoreHorizontal,
   Package,
   Pencil,
   Plus,
-  Search,
-  ShoppingBag,
+  Trash2,
   X,
 } from "lucide-react";
 import {
   AdminPage,
   Button,
   Card,
-  Chip,
   EmptyState,
   IconButton,
   Input,
-  Notice,
-  PlusMinusButton,
+  SearchInput,
   SegmentedTabs,
   Select,
   adminFetch,
+  buttonClass,
 } from "@/Components/Admin/ui";
 import SortableList, { DragHandle } from "@/Components/Admin/SortableList";
 
 /*
  * Categories & Subcategories manager.
  *
- * One calm tree per storefront section. Every node, at any depth, can be renamed,
- * removed, reordered by dragging, moved under another parent, and given a new
- * subcategory with a single click, so "Women → Accessories → Bags" is as easy to
- * build as "Women → Clothing → T-Shirts".
+ * One calm tree per storefront section. Every node, at any depth, can be reordered
+ * by dragging; its "More" panel renames, removes, moves it under another parent or
+ * adds a subcategory, so "Women → Accessories → Bags" is as easy to build as
+ * "Women → Clothing → T-Shirts".
  */
 
 type Category = {
@@ -148,6 +145,7 @@ export default function Products({ categories: initialCategories }: Props) {
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [search, setSearch] = useState("");
   const [addingUnder, setAddingUnder] = useState<number | "root" | null>(null);
+  const [menuId, setMenuId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
   const [busyIds, setBusyIds] = useState<Set<number>>(new Set());
@@ -357,7 +355,7 @@ export default function Products({ categories: initialCategories }: Props) {
       getKey={(node) => node.id}
       onReorder={(next) => reorderSiblings(next)}
       disabled={isSearching}
-      className={depth === 0 ? "space-y-2" : "space-y-1.5"}
+      className="!space-y-0 divide-y divide-admin-line"
       renderItem={(node, meta) => (
         <CategoryRow
           node={node}
@@ -365,13 +363,19 @@ export default function Products({ categories: initialCategories }: Props) {
           parentId={parentId}
           dragHandle={<DragHandle handleProps={meta.dragHandleProps} />}
           isExpanded={isSearching ? matchedIds.has(node.id) || expandedIds.has(node.id) : expandedIds.has(node.id)}
+          isMenuOpen={menuId === node.id}
           isEditing={editingId === node.id}
           isConfirming={confirmingId === node.id}
           isAdding={addingUnder === node.id}
           isBusy={busyIds.has(node.id)}
           moveTargets={moveTargetsFor(node)}
           onToggle={() => toggleExpanded(node.id)}
+          onToggleMenu={() => {
+            setConfirmingId(null);
+            setMenuId((prev) => (prev === node.id ? null : node.id));
+          }}
           onStartEdit={() => {
+            setMenuId(null);
             setConfirmingId(null);
             setAddingUnder(null);
             setEditingId(node.id);
@@ -382,6 +386,7 @@ export default function Products({ categories: initialCategories }: Props) {
             if (ok) setEditingId(null);
           }}
           onStartAdd={() => {
+            setMenuId(null);
             setEditingId(null);
             setConfirmingId(null);
             setAddingUnder((prev) => (prev === node.id ? null : node.id));
@@ -393,13 +398,17 @@ export default function Products({ categories: initialCategories }: Props) {
             if (ok) setAddingUnder(null);
           }}
           onAskRemove={() => {
+            setMenuId(null);
             setEditingId(null);
             setAddingUnder(null);
             setConfirmingId((prev) => (prev === node.id ? null : node.id));
           }}
           onCancelRemove={() => setConfirmingId(null)}
           onRemove={() => removeCategory(node)}
-          onMove={(targetId) => moveCategory(node, targetId)}
+          onMove={(targetId) => {
+            setMenuId(null);
+            moveCategory(node, targetId);
+          }}
           renderChildren={() => renderNodes(node.children, depth + 1, node.id)}
         />
       )}
@@ -408,21 +417,16 @@ export default function Products({ categories: initialCategories }: Props) {
 
   return (
     <AdminPage
-      eyebrow="Catalogue"
-      title="Categories & Subcategories"
-      description="Build the storefront navigation. Drag to reorder, add subcategories under any category, rename or remove in place. Changes go live immediately."
-      width="default"
+      title="Products"
+      description="This is where your shop's menu and products are organised. Changes go live straight away."
       actions={
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A38A4F]" />
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search categories…"
-            className="pl-9"
-            aria-label="Search categories"
-          />
-        </div>
+        <SearchInput
+          className="w-full sm:w-72"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search categories"
+          aria-label="Search categories"
+        />
       }
     >
       <SegmentedTabs
@@ -433,6 +437,7 @@ export default function Products({ categories: initialCategories }: Props) {
           setAddingUnder(null);
           setEditingId(null);
           setConfirmingId(null);
+          setMenuId(null);
         }}
       />
 
@@ -441,7 +446,7 @@ export default function Products({ categories: initialCategories }: Props) {
           <EmptyState
             icon={<FolderTree className="h-5 w-5" />}
             title={`The ${sectionLabel} section does not exist yet`}
-            description="Create it to start adding categories that appear in the navigation bar."
+            description="Create it to start adding categories that appear in the shop menu."
             action={
               <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={createSectionRoot} loading={creatingRoot}>
                 Create {sectionLabel} section
@@ -450,20 +455,18 @@ export default function Products({ categories: initialCategories }: Props) {
           />
         </Card>
       ) : (
-        <Card padding="sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-3">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#8A6D2B]">{sectionLabel}</p>
-              <p className="text-sm text-[#6B5A34]">
-                {root.children.length} {root.children.length === 1 ? "category" : "categories"} · {countDescendants(root)} total
-                {isSearching ? " · drag ordering paused while searching" : ""}
-              </p>
-            </div>
+        <Card padding="none" className="overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
+            <p className="text-[15px] text-admin-body">
+              {root.children.length} {root.children.length === 1 ? "category" : "categories"}, {countDescendants(root)} including
+              subcategories
+              {isSearching ? <span className="block text-[13px] text-admin-muted">Dragging is paused while you search.</span> : null}
+            </p>
             <Button
               variant="primary"
-              size="sm"
               icon={<Plus className="h-4 w-4" />}
               onClick={() => {
+                setMenuId(null);
                 setEditingId(null);
                 setConfirmingId(null);
                 setAddingUnder((prev) => (prev === "root" ? null : "root"));
@@ -481,31 +484,33 @@ export default function Products({ categories: initialCategories }: Props) {
                 const ok = await addCategory(name, root.id);
                 if (ok) setAddingUnder(null);
               }}
-              className="mb-3"
+              className="border-t border-admin-line px-4 py-3 sm:px-5"
             />
           ) : null}
 
-          {visibleNodes.length === 0 ? (
-            isSearching ? (
-              <EmptyState compact title="No categories match your search" description="Try a different name." />
+          <div className="border-t border-admin-line">
+            {visibleNodes.length === 0 ? (
+              isSearching ? (
+                <EmptyState compact title="No categories match your search" description="Try a different name." />
+              ) : (
+                <EmptyState
+                  compact
+                  icon={<FolderTree className="h-5 w-5" />}
+                  title={`No categories in ${sectionLabel} yet`}
+                  description="Add the first one, for example Clothing or Accessories, then add subcategories underneath."
+                />
+              )
             ) : (
-              <EmptyState
-                compact
-                icon={<FolderTree className="h-5 w-5" />}
-                title={`No categories in ${sectionLabel} yet`}
-                description="Add the first one, for example Clothing or Accessories, then add subcategories underneath."
-              />
-            )
-          ) : (
-            renderNodes(visibleNodes, 0, root.id)
-          )}
+              renderNodes(visibleNodes, 0, root.id)
+            )}
+          </div>
         </Card>
       )}
 
-      <Notice tone="info">
-        Products are managed inside each category: use <strong>Products</strong> to link existing products or{" "}
-        <strong>New product</strong> to build one with pictures, colours, sizes and parcel options.
-      </Notice>
+      <p className="text-[13px] leading-relaxed text-admin-muted">
+        Use Products to link existing products to a category, or New product to build one with pictures, colours, sizes and parcel
+        options. Drag a row by its handle to change the order.
+      </p>
     </AdminPage>
   );
 }
@@ -520,12 +525,14 @@ type CategoryRowProps = {
   parentId: number;
   dragHandle: React.ReactNode;
   isExpanded: boolean;
+  isMenuOpen: boolean;
   isEditing: boolean;
   isConfirming: boolean;
   isAdding: boolean;
   isBusy: boolean;
   moveTargets: Array<{ id: number; label: string }>;
   onToggle: () => void;
+  onToggleMenu: () => void;
   onStartEdit: () => void;
   onCancelEdit: () => void;
   onRename: (name: string) => Promise<void>;
@@ -545,12 +552,14 @@ function CategoryRow({
   parentId,
   dragHandle,
   isExpanded,
+  isMenuOpen,
   isEditing,
   isConfirming,
   isAdding,
   isBusy,
   moveTargets,
   onToggle,
+  onToggleMenu,
   onStartEdit,
   onCancelEdit,
   onRename,
@@ -568,105 +577,120 @@ function CategoryRow({
   const showChildren = isExpanded && (hasChildren || isAdding);
 
   return (
-    <div className={depth > 0 ? "relative pl-6" : ""}>
-      {depth > 0 ? (
-        <span aria-hidden="true" className="absolute left-2 top-0 h-full w-px bg-[#EBE2CF]" />
-      ) : null}
-      {depth > 0 ? (
-        <span aria-hidden="true" className="absolute left-2 top-5 h-px w-4 bg-[#EBE2CF]" />
-      ) : null}
-
+    <div className={isBusy ? "opacity-60" : ""}>
       <div
-        className={`rounded-2xl border bg-white transition ${
-          isConfirming ? "border-[#E5C6C0] bg-[#FFF8F6]" : isAdding || isEditing ? "border-[#E2CC94]" : "border-[#EBE2CF] hover:border-[#D9CBA9]"
-        } ${isBusy ? "opacity-60" : ""}`}
+        className={`flex min-h-[64px] flex-wrap items-center gap-x-1 gap-y-2 py-2 pl-2 pr-3 sm:gap-x-2 sm:pl-3 sm:pr-4 md:flex-nowrap ${
+          isMenuOpen || isEditing ? "bg-admin-canvas" : ""
+        }`}
       >
-        <div className="flex flex-wrap items-center gap-2 px-2 py-2 sm:flex-nowrap sm:px-3">
-          {dragHandle}
+        {dragHandle}
 
-          <button
-            type="button"
-            onClick={onToggle}
-            disabled={!hasChildren && !isAdding}
-            aria-label={isExpanded ? `Collapse ${node.name}` : `Expand ${node.name}`}
-            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
-              hasChildren || isAdding ? "text-[#6B5A34] hover:bg-[#F6EFDF]" : "text-[#DDD3BF]"
-            }`}
-          >
-            <ChevronRight className={`h-4 w-4 transition-transform ${showChildren ? "rotate-90" : ""}`} />
-          </button>
+        <button
+          type="button"
+          onClick={onToggle}
+          disabled={!hasChildren && !isAdding}
+          aria-label={isExpanded ? `Collapse ${node.name}` : `Expand ${node.name}`}
+          aria-expanded={showChildren}
+          className={`inline-flex h-10 w-8 shrink-0 items-center justify-center rounded-lg transition sm:w-10 ${
+            hasChildren || isAdding ? "text-admin-body hover:bg-admin-sunken" : "text-admin-line-strong"
+          }`}
+        >
+          <ChevronRight className={`h-4 w-4 transition-transform ${showChildren ? "rotate-90" : ""}`} />
+        </button>
 
-          <div className="min-w-0 flex-1">
-            {isEditing ? (
-              <InlineRenameForm initial={node.name} onCancel={onCancelEdit} onSubmit={onRename} />
-            ) : (
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <span className={`truncate font-semibold text-[#1F1A13] ${depth === 0 ? "text-[15px]" : "text-sm"}`}>{node.name}</span>
-                <Chip tone={node.products_count > 0 ? "gold" : "neutral"}>
-                  <ShoppingBag className="h-3 w-3" />
-                  {node.products_count} {node.products_count === 1 ? "product" : "products"}
-                </Chip>
-                {hasChildren ? <Chip>{descendants} sub</Chip> : null}
-                <span className="hidden truncate text-[11px] text-[#A38A4F] lg:inline">/category/{node.slug}</span>
-              </div>
-            )}
-          </div>
-
-          {!isEditing ? (
-            <div className="flex w-full shrink-0 flex-wrap items-center gap-1.5 sm:w-auto">
-              <Button size="xs" variant="secondary" icon={<Plus className="h-3.5 w-3.5" />} onClick={onStartAdd} title="Add a subcategory inside this category">
-                Add subcategory
-              </Button>
-              <Link
-                href={`/category/${node.slug}?product_mode=1`}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#DCCFB4] bg-white px-2.5 text-xs font-semibold text-[#4E3F1F] transition hover:border-[#C6A75E] hover:bg-[#FFFCF4]"
-              >
-                <Package className="h-3.5 w-3.5" />
-                Products
-              </Link>
-              <Link
-                href={`/admin/products/create-layout?category_id=${node.id}&category_slug=${encodeURIComponent(node.slug)}`}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-transparent bg-[#FFF5DC] px-2.5 text-xs font-semibold text-[#7A5C1E] transition hover:bg-[#FFEEC5]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                New product
-              </Link>
-              <MoveSelect targets={moveTargets} currentParentId={parentId} onMove={onMove} disabled={isBusy} />
-              <IconButton label={`Rename ${node.name}`} size="sm" onClick={onStartEdit}>
-                <Pencil className="h-3.5 w-3.5" />
-              </IconButton>
-              <PlusMinusButton mode="remove" size="sm" label={`Remove ${node.name}`} onClick={onAskRemove} disabled={isBusy} />
-            </div>
-          ) : null}
+        <div className="min-w-0 flex-1">
+          {isEditing ? (
+            <InlineRenameForm initial={node.name} onCancel={onCancelEdit} onSubmit={onRename} />
+          ) : (
+            <>
+              <p className={`break-words text-[15px] text-admin-ink ${depth === 0 ? "font-semibold" : "font-medium"}`}>{node.name}</p>
+              <p className="text-[13px] text-admin-muted">
+                {node.products_count === 0 ? "No products" : `${node.products_count} ${node.products_count === 1 ? "product" : "products"}`}
+                {hasChildren ? ` · ${descendants} ${descendants === 1 ? "subcategory" : "subcategories"}` : ""}
+              </p>
+            </>
+          )}
         </div>
 
-        {isConfirming ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F0DCD7] px-3 py-2.5">
-            <p className="text-sm text-[#A63D2F]">
-              Remove <strong>“{node.name}”</strong>
-              {descendants > 0 ? ` and its ${descendants} ${descendants === 1 ? "subcategory" : "subcategories"}` : ""}? Products stay in the
-              catalogue.
-            </p>
-            <div className="flex items-center gap-2">
-              <Button size="xs" variant="ghost" onClick={onCancelRemove}>
-                Keep
-              </Button>
-              <Button size="xs" variant="danger" icon={<Minus className="h-3.5 w-3.5" />} onClick={onRemove} loading={isBusy}>
-                Remove
-              </Button>
+        {!isEditing ? (
+          <>
+            <IconButton
+              label={`More options for ${node.name}`}
+              aria-expanded={isMenuOpen}
+              active={isMenuOpen}
+              onClick={onToggleMenu}
+              className="md:order-last"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </IconButton>
+            {/* On phones these drop to their own line under the name. */}
+            <div className="order-last flex w-full shrink-0 flex-wrap items-center gap-2 pl-9 md:order-none md:w-auto md:pl-0">
+              <Link
+                href={`/admin/products/create-layout?category_id=${node.id}&category_slug=${encodeURIComponent(node.slug)}`}
+                className={buttonClass("secondary", "sm")}
+              >
+                <Plus className="h-4 w-4" />
+                New product
+              </Link>
+              <Link href={`/category/${node.slug}?product_mode=1`} className={buttonClass("secondary", "sm")}>
+                <Package className="h-4 w-4" />
+                Products
+              </Link>
             </div>
-          </div>
+          </>
         ) : null}
       </div>
 
+      {isMenuOpen && !isEditing ? (
+        <div className="space-y-3 border-t border-admin-line bg-admin-canvas px-4 py-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <Button size="md" icon={<Plus className="h-4 w-4" />} onClick={onStartAdd} title="Add a subcategory inside this category">
+              Add subcategory
+            </Button>
+            <Button size="md" icon={<Pencil className="h-4 w-4" />} onClick={onStartEdit}>
+              Rename
+            </Button>
+            <MoveSelect targets={moveTargets} currentParentId={parentId} onMove={onMove} disabled={isBusy} />
+            <Button
+              size="md"
+              variant="dangerGhost"
+              className="sm:ml-auto"
+              icon={<Trash2 className="h-4 w-4" />}
+              onClick={onAskRemove}
+              disabled={isBusy}
+            >
+              Remove
+            </Button>
+          </div>
+          <p className="break-all text-[13px] text-admin-muted">Web address: /category/{node.slug}</p>
+        </div>
+      ) : null}
+
+      {isConfirming ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-admin-line bg-admin-danger-tint px-4 py-3">
+          <p className="min-w-0 text-[15px] text-admin-danger">
+            Remove <strong>“{node.name}”</strong>
+            {descendants > 0 ? ` and its ${descendants} ${descendants === 1 ? "subcategory" : "subcategories"}` : ""}? Products stay in the
+            catalogue.
+          </p>
+          <div className="flex items-center gap-2">
+            <Button onClick={onCancelRemove}>Keep</Button>
+            <Button variant="danger" icon={<Trash2 className="h-4 w-4" />} onClick={onRemove} loading={isBusy}>
+              Remove
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {showChildren ? (
-        <div className="mt-1.5 space-y-1.5">
+        <div className="ml-4 divide-y divide-admin-line border-l border-t border-admin-line sm:ml-9">
           {isAdding ? (
-            <div className="relative pl-6">
-              <span aria-hidden="true" className="absolute left-2 top-0 h-5 w-px bg-[#EBE2CF]" />
-              <span aria-hidden="true" className="absolute left-2 top-5 h-px w-4 bg-[#EBE2CF]" />
-              <InlineAddForm placeholder={`New subcategory in ${node.name}`} onCancel={onCancelAdd} onSubmit={onAdd} />
-            </div>
+            <InlineAddForm
+              placeholder={`New subcategory in ${node.name}`}
+              onCancel={onCancelAdd}
+              onSubmit={onAdd}
+              className="px-3 py-3"
+            />
           ) : null}
           {hasChildren ? renderChildren() : null}
         </div>
@@ -706,11 +730,7 @@ function InlineAddForm({
   };
 
   return (
-    <form
-      onSubmit={submit}
-      className={`flex items-center gap-2 rounded-2xl border border-dashed border-[#DFC98F] bg-[#FFFBF0] px-3 py-2 ${className}`}
-    >
-      <CornerDownRight className="h-4 w-4 shrink-0 text-[#A38A4F]" />
+    <form onSubmit={submit} className={`flex flex-wrap items-center gap-2 bg-admin-canvas ${className}`}>
       <Input
         autoFocus
         value={name}
@@ -722,14 +742,14 @@ function InlineAddForm({
           }
         }}
         placeholder={placeholder}
-        className="h-9 py-1.5"
+        className="min-w-0 flex-1 basis-[200px]"
         aria-label={placeholder}
       />
-      <Button type="submit" size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} loading={saving} disabled={!name.trim()}>
+      <Button type="submit" size="md" variant="primary" icon={<Plus className="h-4 w-4" />} loading={saving} disabled={!name.trim()}>
         Add
       </Button>
-      <IconButton label="Cancel" size="sm" onClick={onCancel}>
-        <X className="h-3.5 w-3.5" />
+      <IconButton label="Cancel" onClick={onCancel}>
+        <X className="h-4 w-4" />
       </IconButton>
     </form>
   );
@@ -759,7 +779,7 @@ function InlineRenameForm({
   };
 
   return (
-    <form onSubmit={submit} className="flex items-center gap-2">
+    <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
       <Input
         autoFocus
         value={name}
@@ -770,14 +790,14 @@ function InlineRenameForm({
             onCancel();
           }
         }}
-        className="h-9 py-1.5"
+        className="min-w-0 flex-1 basis-[180px]"
         aria-label="Category name"
       />
-      <Button type="submit" size="sm" variant="primary" icon={<Check className="h-4 w-4" />} loading={saving} disabled={!name.trim()}>
+      <Button type="submit" size="md" variant="primary" icon={<Check className="h-4 w-4" />} loading={saving} disabled={!name.trim()}>
         Save
       </Button>
-      <IconButton label="Cancel rename" size="sm" onClick={onCancel}>
-        <X className="h-3.5 w-3.5" />
+      <IconButton label="Cancel rename" onClick={onCancel}>
+        <X className="h-4 w-4" />
       </IconButton>
     </form>
   );
@@ -805,7 +825,7 @@ function MoveSelect({
       }}
       aria-label="Move to another category"
       title="Move to another category"
-      className="h-8 w-[150px] py-1 pr-8 text-xs"
+      className="sm:w-56"
     >
       <option value="">Move to…</option>
       {targets
